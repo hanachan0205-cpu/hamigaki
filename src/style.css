@@ -1,0 +1,561 @@
+:root {
+  --ink: #18151f;
+  --cream: #fffdf5;
+  --yellow: #ffdb4d;
+  --orange: #ff8c32;
+  --red: #ff4757;
+  --lime: #7de042;
+  --sky: #38c6ff;
+  --card-bg: #766838;
+  --card-bg-dark: #5c5029;
+  --font-display: 'Fredoka', 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  --font-jp: 'M PLUS Rounded 1c', 'Fredoka', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #7cd4ff;
+  font-family: var(--font-jp);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#game-canvas.aiming {
+  cursor: none;
+}
+
+/* 画面中央：ポップな照準レティクル（照準モード中のみ表示） */
+#reticle {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 25;
+  transition: opacity 0.14s ease, transform 0.08s ease;
+}
+
+#reticle.hidden {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.6);
+}
+
+#reticle.hit {
+  transform: translate(-50%, -50%) scale(1.28);
+}
+
+.reticle-ring {
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 2.5px var(--ink), inset 0 0 0 2px var(--ink);
+}
+
+#reticle.hit .reticle-ring {
+  border-color: #ffe84a;
+}
+
+.reticle-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #52e5ff;
+  border: 2px solid var(--ink);
+}
+
+.reticle-tick {
+  position: absolute;
+  background: #ffffff;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+}
+
+.tick-top,
+.tick-bottom {
+  width: 6px;
+  height: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.tick-top {
+  top: -3px;
+}
+.tick-bottom {
+  bottom: -3px;
+}
+
+.tick-left,
+.tick-right {
+  width: 11px;
+  height: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.tick-left {
+  left: -3px;
+}
+.tick-right {
+  right: -3px;
+}
+
+/* 画面上部HUD（rat.jpg 左上ゲージ風） */
+#top-hud {
+  position: fixed;
+  top: 16px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hud-boss-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(24, 21, 31, 0.34);
+  padding: 8px 14px 10px 10px;
+  border-radius: 18px;
+  border: 3.5px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  backdrop-filter: blur(2px);
+}
+
+.hud-badge-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--yellow);
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hud-bar-column {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 265px;
+}
+
+.hud-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-title-text {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  -webkit-text-stroke: 3.5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.hud-hp-value {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--yellow);
+  -webkit-text-stroke: 3.5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.toon-bar-outer {
+  position: relative;
+  width: 100%;
+  height: 19px;
+  background: #332c3d;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.toon-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  transition: width 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.boss-hp-fill {
+  background: linear-gradient(90deg, #ff3b5c 0%, #ff6b4a 58%, #ffc845 100%);
+}
+
+.toon-bar-gloss {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  right: 6px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+
+.hud-status-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.hud-mode-pill {
+  background: #fffdf5;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  padding: 7px 15px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--ink);
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.hud-mode-pill.aim-active {
+  background: #6ee8ff;
+  transform: scale(1.04);
+}
+
+.hud-empty-alert {
+  background: #ff4757;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  padding: 7px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--ink);
+  -webkit-text-stroke: 2.5px var(--ink);
+  paint-order: stroke fill;
+  animation: alertPulse 0.45s ease-in-out infinite alternate;
+}
+
+.hud-empty-alert.hidden {
+  display: none;
+}
+
+@keyframes alertPulse {
+  from {
+    transform: scale(0.98);
+  }
+  to {
+    transform: scale(1.05);
+  }
+}
+
+/* 画面右下HUD（rat.jpg 右下装備カード風） */
+#bottom-right-hud {
+  position: fixed;
+  right: 20px;
+  bottom: 18px;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.controls-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.key-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 2px 7px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #ffffff;
+  border: 2.5px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.key-sep {
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 2.5px var(--ink);
+  paint-order: stroke fill;
+}
+
+.key-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 3.2px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.weapon-card {
+  position: relative;
+  width: 158px;
+  padding: 10px 12px 10px;
+  background: linear-gradient(180deg, var(--card-bg) 0%, var(--card-bg-dark) 100%);
+  border: 3.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 5px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  transition: transform 0.08s ease, background 0.2s ease;
+}
+
+.weapon-card.firing {
+  transform: scale(1.05) rotate(-1.5deg);
+}
+
+.weapon-card.empty {
+  background: linear-gradient(180deg, #91383f 0%, #66242a 100%);
+}
+
+.weapon-slot-badge {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--yellow);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.weapon-icon-wrap {
+  width: 112px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.launcher-svg {
+  filter: drop-shadow(0 3px 0 rgba(24, 21, 31, 0.45));
+}
+
+.weapon-name {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  -webkit-text-stroke: 3.2px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.soap-gauge-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.soap-bar-outer {
+  width: 100%;
+  height: 13px;
+  background: #2b2535;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.soap-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #48d5ff 0%, #8cf6ff 60%, #ff9ce6 100%);
+  border-radius: 999px;
+  transition: width 0.08s linear;
+}
+
+.soap-ammo-text {
+  text-align: right;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  -webkit-text-stroke: 4.5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2.5px 0 var(--ink);
+}
+
+.soap-ammo-max {
+  font-size: 14px;
+  color: #ffe26b;
+  margin-left: 2px;
+}
+
+/* 勝利・ステージクリアオーバーレイ（rat.jpg の ONE RAT. ロゴ完全再現） */
+#clear-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(255, 252, 224, 0.25) 0%, rgba(24, 21, 31, 0.42) 100%);
+  z-index: 40;
+  transition: opacity 0.35s ease;
+}
+
+#clear-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.clear-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  animation: popIn 0.55s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.clear-sub-badge {
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 5px 22px;
+  border: 3.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--ink);
+  transform: rotate(-2deg);
+}
+
+.clear-logo {
+  font-family: var(--font-display);
+  font-size: clamp(54px, 8.5vw, 102px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  -webkit-text-stroke: 14px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 9px 0 var(--ink), 0 14px 24px rgba(0, 0, 0, 0.35);
+  transform: rotate(-3deg);
+}
+
+.clear-desc {
+  font-size: 20px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--ink);
+}
+
+.toon-button {
+  margin-top: 8px;
+  padding: 12px 32px;
+  font-family: var(--font-jp);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--ink);
+  background: linear-gradient(180deg, #a7ff5e 0%, #6ce038 100%);
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 6px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.toon-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.toon-button:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-6deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@media (max-width: 720px) {
+  #top-hud {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .hud-bar-column {
+    min-width: 190px;
+  }
+  .controls-guide {
+    display: none;
+  }
+}

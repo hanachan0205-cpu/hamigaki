@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>森の魔物とバブルうさぎ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- 画面中央：照準レティクル（照準モード中のみ表示） -->
+      <div id="reticle" class="hidden" aria-hidden="true">
+        <div class="reticle-ring"></div>
+        <div class="reticle-dot"></div>
+        <span class="reticle-tick tick-top"></span>
+        <span class="reticle-tick tick-bottom"></span>
+        <span class="reticle-tick tick-left"></span>
+        <span class="reticle-tick tick-right"></span>
+      </div>
+
+      <!-- 画面上部：左上BOSS HPバー（rat.jpg 左上ゲージ風）＆ モード／警告表示 -->
+      <header id="top-hud">
+        <div class="hud-boss-panel">
+          <div class="hud-badge-circle" aria-hidden="true">
+            <!-- 魔物クマアイコン -->
+            <svg viewBox="0 0 36 36" width="26" height="26">
+              <circle cx="9.5" cy="11" r="5" fill="#5f50a8" stroke="#18151f" stroke-width="2.6" />
+              <circle cx="26.5" cy="11" r="5" fill="#5f50a8" stroke="#18151f" stroke-width="2.6" />
+              <circle cx="18" cy="19.5" r="11" fill="#6b5bb8" stroke="#18151f" stroke-width="2.8" />
+              <ellipse cx="18" cy="23" rx="5.5" ry="4" fill="#a798e3" />
+              <ellipse cx="18" cy="21" rx="2.6" ry="1.8" fill="#18151f" />
+              <circle cx="13.5" cy="17.5" r="1.9" fill="#18151f" />
+              <circle cx="22.5" cy="17.5" r="1.9" fill="#18151f" />
+            </svg>
+          </div>
+          <div class="hud-bar-column">
+            <div class="hud-label-row">
+              <span class="hud-title-text">BOSS HP</span>
+              <span class="hud-hp-value" id="boss-hp-text">1000 / 1000</span>
+            </div>
+            <div class="toon-bar-outer">
+              <div class="toon-bar-fill boss-hp-fill" id="boss-hp-fill"></div>
+              <div class="toon-bar-gloss"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-status-stack">
+          <div class="hud-mode-pill" id="mode-pill">通常モード（右クリック / E で照準）</div>
+          <div class="hud-empty-alert hidden" id="empty-alert">
+            シャボン液が空っぽ！泡ボトルをひろおう！
+          </div>
+        </div>
+      </header>
+
+      <!-- 画面右下：シャボンランチャーカード & 残りシャボン液 & 操作ガイド（rat.jpg 右下UI風） -->
+      <aside id="bottom-right-hud">
+        <div class="controls-guide">
+          <div class="control-row">
+            <span class="key-cap">WASD</span>
+            <span class="key-label">いどう</span>
+          </div>
+          <div class="control-row">
+            <span class="key-cap">SHIFT</span>
+            <span class="key-label">ダッシュ</span>
+          </div>
+          <div class="control-row">
+            <span class="key-cap">SPACE</span>
+            <span class="key-label">ジャンプ</span>
+          </div>
+          <div class="control-row">
+            <span class="key-cap">右CLICK</span>
+            <span class="key-sep">/</span>
+            <span class="key-cap">E</span>
+            <span class="key-label">照準切替</span>
+          </div>
+          <div class="control-row">
+            <span class="key-cap">左CLICK</span>
+            <span class="key-label">連射</span>
+          </div>
+        </div>
+
+        <div class="weapon-card" id="weapon-card">
+          <div class="weapon-slot-badge">1</div>
+          <div class="weapon-icon-wrap">
+            <!-- カートゥーン調シャボン玉ランチャー（バブルガトリング）SVG -->
+            <svg viewBox="0 0 112 58" width="102" height="52" class="launcher-svg">
+              <!-- 上部シャボン液タンク -->
+              <ellipse
+                cx="42"
+                cy="16"
+                rx="13"
+                ry="10"
+                fill="#8ef4ff"
+                stroke="#18151f"
+                stroke-width="3.2"
+              />
+              <rect x="37" y="4" width="10" height="5" rx="2" fill="#ffe14d" stroke="#18151f" stroke-width="2.5" />
+              <!-- 本体レシーバー -->
+              <rect
+                x="14"
+                y="22"
+                width="46"
+                height="20"
+                rx="10"
+                fill="#2fc2ff"
+                stroke="#18151f"
+                stroke-width="3.4"
+              />
+              <!-- 後部ピンクキャップ -->
+              <circle cx="17" cy="32" r="9.5" fill="#ff62ad" stroke="#18151f" stroke-width="3.2" />
+              <!-- グリップ -->
+              <rect
+                x="30"
+                y="40"
+                width="10"
+                height="13"
+                rx="4"
+                fill="#3a324d"
+                stroke="#18151f"
+                stroke-width="3"
+              />
+              <!-- マルチバレル -->
+              <rect x="58" y="22" width="32" height="6.5" rx="3" fill="#ffdf45" stroke="#18151f" stroke-width="2.8" />
+              <rect x="58" y="29" width="32" height="6.5" rx="3" fill="#ff62ad" stroke="#18151f" stroke-width="2.8" />
+              <rect x="58" y="36" width="32" height="6.5" rx="3" fill="#ffdf45" stroke="#18151f" stroke-width="2.8" />
+              <!-- マズルリング -->
+              <rect x="86" y="20" width="9" height="24" rx="4.5" fill="#2fc2ff" stroke="#18151f" stroke-width="3.2" />
+              <!-- 飛び出す小さな泡 -->
+              <circle cx="102" cy="24" r="5" fill="#8ef4ff" stroke="#18151f" stroke-width="2.2" />
+              <circle cx="105" cy="36" r="3.5" fill="#ff9be2" stroke="#18151f" stroke-width="2" />
+            </svg>
+          </div>
+          <div class="weapon-name">BUBBLE GATLING</div>
+
+          <!-- 残りシャボン液ゲージ＋数値 -->
+          <div class="soap-gauge-wrap">
+            <div class="soap-bar-outer">
+              <div class="soap-bar-fill" id="soap-bar-fill"></div>
+            </div>
+            <div class="soap-ammo-text">
+              <span id="soap-ammo-current">100</span><span class="soap-ammo-max">/100</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 勝利・ステージクリアオーバーレイ（rat.jpg の ONE RAT. ロゴ風） -->
+      <div id="clear-overlay" class="hidden">
+        <div class="clear-banner">
+          <div class="clear-sub-badge">VICTORY!</div>
+          <h1 class="clear-logo">STAGE CLEAR!</h1>
+          <p class="clear-desc">森の巨大魔物クマをシャボン玉でやっつけた！</p>
+          <button id="replay-btn" class="toon-button" type="button">
+            もういちど あそぶ
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
