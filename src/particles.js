@@ -27,6 +27,23 @@ export class ParticleSystem {
     this.dustMat = createToonMaterial(0xf3ebd3);
     this.leafMat = createToonMaterial(0x63d63e);
     this.foamOutlineMat = getOutlineMaterial(0.03, 0x18151f);
+
+    this.ringGeo = new THREE.TorusGeometry(0.9, 0.08, 6, 20);
+    this.ringGeo.rotateX(Math.PI / 2);
+    this.windRingMat = new THREE.MeshBasicMaterial({
+      color: 0xeaffd0,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false
+    });
+    this.petalGeo = new THREE.BoxGeometry(0.24, 0.04, 0.16);
+    this.petalMats = [
+      createToonMaterial(0xff6ba9),
+      createToonMaterial(0xffe14d),
+      createToonMaterial(0x7cf056),
+      createToonMaterial(0x6be0ff),
+      createToonMaterial(0xff9c4a)
+    ];
   }
 
   /**
@@ -186,6 +203,94 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * 蔓バネジャンプ台のリング風波紋＋舞い上がる葉パーティクル
+   */
+  spawnBounceRing(origin, count = 12) {
+    const ring = new THREE.Mesh(this.ringGeo, this.windRingMat);
+    ring.position.set(origin.x, origin.y + 0.15, origin.z);
+    ring.scale.setScalar(0.6);
+    this.scene.add(ring);
+    this.particles.push({
+      mesh: ring,
+      velocity: new THREE.Vector3(0, 1.8, 0),
+      gravity: 0,
+      life: 0,
+      maxLife: 0.36,
+      baseScale: 1.0,
+      spin: 3.5,
+      kind: 'ring'
+    });
+
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.25;
+      const isLeaf = i % 2 === 0;
+      const mesh = new THREE.Mesh(
+        isLeaf ? this.leafGeo : this.petalGeo,
+        isLeaf ? this.leafMat : this.petalMats[i % this.petalMats.length]
+      );
+      mesh.position.set(
+        origin.x + Math.cos(ang) * 1.1,
+        origin.y + 0.2,
+        origin.z + Math.sin(ang) * 1.1
+      );
+      const scale = 1.05 + Math.random() * 0.65;
+      mesh.scale.setScalar(scale);
+
+      const speed = 3.2 + Math.random() * 2.6;
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        velocity: new THREE.Vector3(
+          Math.cos(ang) * speed,
+          2.6 + Math.random() * 3.0,
+          Math.sin(ang) * speed
+        ),
+        gravity: 5.5,
+        life: 0,
+        maxLife: 0.48 + Math.random() * 0.26,
+        baseScale: scale,
+        spin: (Math.random() - 0.5) * 14,
+        kind: 'leaf'
+      });
+    }
+  }
+
+  /**
+   * ゴール・チェックポイント用のカラフル花びらシャワー
+   */
+  spawnPetalBurst(origin, count = 16, spread = 2.4) {
+    for (let i = 0; i < count; i++) {
+      const mat = this.petalMats[i % this.petalMats.length];
+      const mesh = new THREE.Mesh(this.petalGeo, mat);
+      mesh.position.set(
+        origin.x + (Math.random() - 0.5) * spread,
+        origin.y + Math.random() * 1.4,
+        origin.z + (Math.random() - 0.5) * spread
+      );
+      const scale = 1.1 + Math.random() * 0.85;
+      mesh.scale.setScalar(scale);
+
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.8 + Math.random() * 3.4;
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        velocity: new THREE.Vector3(
+          Math.cos(ang) * spd,
+          4.2 + Math.random() * 4.5,
+          Math.sin(ang) * spd
+        ),
+        gravity: 4.2,
+        life: 0,
+        maxLife: 0.9 + Math.random() * 0.65,
+        baseScale: scale,
+        spin: (Math.random() - 0.5) * 11,
+        kind: 'petal'
+      });
+    }
+  }
+
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -202,7 +307,10 @@ export class ParticleSystem {
       p.mesh.rotation.y += p.spin * dt;
       p.mesh.rotation.z += p.spin * 0.5 * dt;
 
-      if (p.kind === 'foam' || p.kind === 'dust') {
+      if (p.kind === 'ring') {
+        const s = 0.6 + t * 2.9;
+        p.mesh.scale.set(s, 1 - t * 0.7, s);
+      } else if (p.kind === 'foam' || p.kind === 'dust') {
         const pop = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8;
         p.mesh.scale.setScalar(Math.max(0.01, pop * p.baseScale));
       } else {

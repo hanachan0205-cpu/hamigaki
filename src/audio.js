@@ -1,5 +1,7 @@
+const BGM_URL = new URL('../bgm/PerituneMaterial_Radiant Sunshine_loop.mp3', import.meta.url).href;
+
 /**
- * Web Audio API によるポップなカートゥーン効果音（外部音声ファイル不要）
+ * Web Audio API によるポップなカートゥーン効果音（外部音声ファイル不要）＆ BGM 管理
  */
 class SoundFX {
   constructor() {
@@ -7,6 +9,91 @@ class SoundFX {
     this.lastShotTime = 0;
     this.lastEmptyTime = 0;
     this.lastPopTime = 0;
+
+    this.bgm = null;
+    this.bgmMuted = false;
+    this.bgmStarted = false;
+    this.bgmBaseVolume = 0.45;
+    this.bgmTargetVolume = 0.45;
+    this.bgmTargetRate = 1.0;
+  }
+
+  _ensureBgm() {
+    if (this.bgm) return this.bgm;
+    const audio = new Audio(BGM_URL);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = this.bgmBaseVolume;
+    audio.muted = this.bgmMuted;
+    if ('preservesPitch' in audio) {
+      audio.preservesPitch = false;
+    }
+    this.bgm = audio;
+    return audio;
+  }
+
+  unlockBgm() {
+    this.ensureContext();
+    const audio = this._ensureBgm();
+    if (this.bgmMuted) return;
+    if (!this.bgmStarted || audio.paused) {
+      audio
+        .play()
+        .then(() => {
+          this.bgmStarted = true;
+        })
+        .catch(() => {});
+    }
+  }
+
+  toggleBgmMute() {
+    this.ensureContext();
+    const audio = this._ensureBgm();
+    this.bgmMuted = !this.bgmMuted;
+    audio.muted = this.bgmMuted;
+    if (!this.bgmMuted && audio.paused) {
+      audio
+        .play()
+        .then(() => {
+          this.bgmStarted = true;
+        })
+        .catch(() => {});
+    }
+    return this.bgmMuted;
+  }
+
+  setBgmUrgency(isUrgent) {
+    this.bgmTargetRate = isUrgent ? 1.15 : 1.0;
+  }
+
+  setBgmCleared(isCleared) {
+    this.bgmTargetVolume = isCleared ? 0.16 : this.bgmBaseVolume;
+  }
+
+  resetBgm() {
+    this.bgmTargetRate = 1.0;
+    this.bgmTargetVolume = this.bgmBaseVolume;
+    if (this.bgm) {
+      this.bgm.playbackRate = 1.0;
+      this.bgm.volume = this.bgmBaseVolume;
+      if (!this.bgmMuted && this.bgm.paused && this.bgmStarted) {
+        this.bgm.play().catch(() => {});
+      }
+    }
+  }
+
+  updateBgm(dt) {
+    if (!this.bgm || this.bgm.paused) return;
+    const t = 1 - Math.exp(-3.5 * dt);
+    if (Math.abs(this.bgm.playbackRate - this.bgmTargetRate) > 0.002) {
+      this.bgm.playbackRate += (this.bgmTargetRate - this.bgm.playbackRate) * t;
+    }
+    if (Math.abs(this.bgm.volume - this.bgmTargetVolume) > 0.002) {
+      this.bgm.volume = Math.max(
+        0,
+        Math.min(1, this.bgm.volume + (this.bgmTargetVolume - this.bgm.volume) * t)
+      );
+    }
   }
 
   ensureContext() {
@@ -22,17 +109,21 @@ class SoundFX {
   }
 
   playJump() {
+    if (this.bgmMuted) return;
     this.ensureContext();
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
+    const pitch = 0.94 + Math.random() * 0.12; // ±6% の自然なピッチ揺らぎ
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(280, now);
-    osc.frequency.exponentialRampToValueAtTime(640, now + 0.14);
+    osc.frequency.setValueAtTime(280 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(650 * pitch, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(590 * pitch, now + 0.15);
 
-    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
 
     osc.connect(gain);
@@ -216,6 +307,89 @@ class SoundFX {
       gain.connect(this.ctx.destination);
       osc.start(now + t);
       osc.stop(now + t + d + 0.02);
+    });
+  }
+
+  playBounce() {
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(680, now + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.26);
+
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  playDive() {
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(480, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.15);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  playBonk() {
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  }
+
+  playCheckpoint() {
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 880, 1174.66];
+    notes.forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      const t = now + i * 0.055;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.24);
     });
   }
 }

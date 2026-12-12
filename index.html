@@ -2,8 +2,11 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>森の魔物とバブルうさぎ</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>森のアスレチック・バニーラン</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -11,156 +14,264 @@
       rel="stylesheet"
     />
   </head>
-  <body>
+  <body class="on-title">
     <div id="app">
       <canvas id="game-canvas"></canvas>
 
-      <!-- 画面中央：照準レティクル（照準モード中のみ表示） -->
+      <!-- フェード演出カーテン（VSコース遷移用） -->
+      <div id="fade-curtain" aria-hidden="true"></div>
+
+      <!-- TPS照準レティクル（バブルランチャー照準モード時のみ表示） -->
       <div id="reticle" class="hidden" aria-hidden="true">
         <div class="reticle-ring"></div>
         <div class="reticle-dot"></div>
-        <span class="reticle-tick tick-top"></span>
-        <span class="reticle-tick tick-bottom"></span>
-        <span class="reticle-tick tick-left"></span>
-        <span class="reticle-tick tick-right"></span>
+        <div class="reticle-tick tick-top"></div>
+        <div class="reticle-tick tick-bottom"></div>
+        <div class="reticle-tick tick-left"></div>
+        <div class="reticle-tick tick-right"></div>
       </div>
 
-      <!-- 画面上部：左上BOSS HPバー（rat.jpg 左上ゲージ風）＆ モード／警告表示 -->
-      <header id="top-hud">
-        <div class="hud-boss-panel">
-          <div class="hud-badge-circle" aria-hidden="true">
-            <!-- 魔物クマアイコン -->
-            <svg viewBox="0 0 36 36" width="26" height="26">
-              <circle cx="9.5" cy="11" r="5" fill="#5f50a8" stroke="#18151f" stroke-width="2.6" />
-              <circle cx="26.5" cy="11" r="5" fill="#5f50a8" stroke="#18151f" stroke-width="2.6" />
-              <circle cx="18" cy="19.5" r="11" fill="#6b5bb8" stroke="#18151f" stroke-width="2.8" />
-              <ellipse cx="18" cy="23" rx="5.5" ry="4" fill="#a798e3" />
-              <ellipse cx="18" cy="21" rx="2.6" ry="1.8" fill="#18151f" />
-              <circle cx="13.5" cy="17.5" r="1.9" fill="#18151f" />
-              <circle cx="22.5" cy="17.5" r="1.9" fill="#18151f" />
-            </svg>
+      <!-- コース選択オーバーレイ（3モード共通） -->
+      <div id="course-select-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="コース選択">
+        <div class="course-select-card">
+          <div id="course-select-mode-badge" class="course-mode-badge">シングルプレイ</div>
+          <h2 class="course-select-title">コースをえらんでね！</h2>
+          <div class="course-cards-grid">
+            <button id="btn-select-course1" class="course-card course-card-1" type="button">
+              <span class="course-card-tag">COURSE 1</span>
+              <span class="course-card-icon" aria-hidden="true">🌸🍄</span>
+              <span class="course-card-name">コース1：もりもりアスレチック</span>
+              <span class="course-card-desc">回転フラワー＆蔓バネ大ジャンプの森コース！</span>
+            </button>
+            <button id="btn-select-course2" class="course-card course-card-2" type="button">
+              <span class="course-card-tag course-card-tag-new">NEW! COURSE 2</span>
+              <span class="course-card-icon" aria-hidden="true">🟣⛰️</span>
+              <span class="course-card-name">コース2：スライム・フォレスト・クライム</span>
+              <span class="course-card-desc">迫る森スライムから逃げて頂上をめざせ！</span>
+            </button>
           </div>
-          <div class="hud-bar-column">
-            <div class="hud-label-row">
-              <span class="hud-title-text">BOSS HP</span>
-              <span class="hud-hp-value" id="boss-hp-text">1000 / 1000</span>
-            </div>
-            <div class="toon-bar-outer">
-              <div class="toon-bar-fill boss-hp-fill" id="boss-hp-fill"></div>
-              <div class="toon-bar-gloss"></div>
-            </div>
+          <button id="btn-course-back-title" class="course-back-btn" type="button">
+            タイトルへ戻る
+          </button>
+        </div>
+      </div>
+
+      <!-- タイトル画面オーバーレイ（うさぎ顔アップ背景の上に表示） -->
+      <div id="title-overlay">
+        <div class="title-logo-wrap">
+          <h1 class="title-logo">
+            <span class="title-word-1">Bunny！</span><span class="title-word-2">Bunny！</span><span class="title-word-3">Athletic！</span>
+          </h1>
+        </div>
+
+        <div class="title-buttons">
+          <button id="btn-solo-course" class="title-mode-btn title-solo-btn" type="button">
+            シングルプレイ
+          </button>
+          <button id="btn-cpu-course" class="title-mode-btn title-cpu-btn" type="button">
+            CPUバトル
+          </button>
+          <button id="btn-vs-course" class="title-mode-btn title-vs-btn" type="button">
+            お友達とバトル
+          </button>
+        </div>
+      </div>
+
+      <!-- 画面上部HUD：左上タイマー＆ゾーン進捗、右上リスタートボタン -->
+      <header id="top-hud">
+        <div class="hud-course-panel">
+          <div class="hud-timer-chip">
+            <span class="hud-chip-label">TIME</span>
+            <span class="hud-timer-value" id="stage-timer">00:00.00</span>
+          </div>
+          <div class="hud-zone-chip">
+            <span class="hud-zone-value" id="zone-indicator">Zone 1/4</span>
+          </div>
+          <div class="hud-rank-chip hidden" id="rank-chip">
+            <span class="hud-rank-value" id="rank-indicator">1st</span>
+          </div>
+          <div class="hud-ammo-chip hidden" id="ammo-chip" title="Bubble Launcher Ammo">
+            <span class="hud-ammo-icon" aria-hidden="true">🫧</span>
+            <span class="hud-ammo-value" id="ammo-indicator">5</span>
           </div>
         </div>
 
-        <div class="hud-status-stack">
-          <div class="hud-mode-pill" id="mode-pill">通常モード（右クリック / E で照準）</div>
-          <div class="hud-empty-alert hidden" id="empty-alert">
-            シャボン液が空っぽ！泡ボトルをひろおう！
-          </div>
+        <div class="hud-top-right">
+          <button
+            id="title-back-btn"
+            class="hud-title-btn"
+            type="button"
+            title="タイトルへ戻る"
+          >
+            <span>TITLE</span>
+          </button>
+
+          <button
+            id="mp-open-btn"
+            class="hud-mp-btn"
+            type="button"
+            title="Online 1v1 Race"
+          >
+            <span>VS 1v1</span>
+          </button>
+
+          <button
+            id="bgm-toggle-btn"
+            class="hud-bgm-toggle-btn"
+            type="button"
+            title="Mute / Unmute BGM"
+            aria-pressed="false"
+            aria-label="Toggle BGM"
+          >
+            <span id="bgm-toggle-icon" aria-hidden="true">🔊</span>
+          </button>
+
+          <button
+            id="touch-toggle-btn"
+            class="hud-touch-toggle-btn"
+            type="button"
+            title="Toggle Touch Controls"
+            aria-pressed="false"
+          >
+            <span class="touch-toggle-icon" aria-hidden="true">🕹</span>
+            <span>PAD</span>
+          </button>
+
+          <button id="restart-btn" class="hud-restart-btn" type="button" title="Restart (R)">
+            <span class="restart-icon">↻</span>
+            <span>RESTART</span>
+            <span class="key-cap key-cap-inline">R</span>
+          </button>
         </div>
       </header>
 
-      <!-- 画面右下：シャボンランチャーカード & 残りシャボン液 & 操作ガイド（rat.jpg 右下UI風） -->
+      <!-- チェックポイント通過トースト -->
+      <div id="checkpoint-toast" class="hidden" aria-live="polite">CHECKPOINT!</div>
+
+      <!-- モバイル用バーチャルパッド（左：3Dアナログスティック、右：JUMP / DIVE） -->
+      <div id="touch-controls" class="hidden" aria-label="Touch Controls">
+        <div id="touch-stick-zone">
+          <div id="touch-stick-base">
+            <div id="touch-stick-knob"></div>
+          </div>
+        </div>
+
+        <div id="touch-action-pad">
+          <button id="touch-aim-btn" class="touch-action-btn touch-aim-btn hidden" type="button">
+            <span class="touch-btn-icon" aria-hidden="true">🎯</span>
+            <span class="touch-btn-label">照準</span>
+          </button>
+          <button id="touch-fire-btn" class="touch-action-btn touch-fire-btn hidden" type="button">
+            <span class="touch-btn-icon" aria-hidden="true">🫧</span>
+            <span class="touch-btn-label">発射</span>
+          </button>
+          <button id="touch-dive-btn" class="touch-action-btn touch-dive-btn" type="button">
+            <span class="touch-btn-icon" aria-hidden="true">⚡</span>
+            <span class="touch-btn-label">DIVE</span>
+          </button>
+          <button id="touch-jump-btn" class="touch-action-btn touch-jump-btn" type="button">
+            <span class="touch-btn-icon" aria-hidden="true">▲</span>
+            <span class="touch-btn-label">JUMP</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 画面右下：コンパクトな操作ガイド -->
       <aside id="bottom-right-hud">
         <div class="controls-guide">
           <div class="control-row">
             <span class="key-cap">WASD</span>
-            <span class="key-label">いどう</span>
-          </div>
-          <div class="control-row">
-            <span class="key-cap">SHIFT</span>
-            <span class="key-label">ダッシュ</span>
+            <span class="key-label">Move</span>
           </div>
           <div class="control-row">
             <span class="key-cap">SPACE</span>
-            <span class="key-label">ジャンプ</span>
+            <span class="key-label">Jump</span>
           </div>
           <div class="control-row">
-            <span class="key-cap">右CLICK</span>
+            <span class="key-cap">SHIFT</span>
             <span class="key-sep">/</span>
-            <span class="key-cap">E</span>
-            <span class="key-label">照準切替</span>
+            <span class="key-cap">R-CLICK</span>
+            <span class="key-label">Dive</span>
           </div>
           <div class="control-row">
-            <span class="key-cap">左CLICK</span>
-            <span class="key-label">連射</span>
+            <span class="key-cap">E</span>
+            <span class="key-sep">/</span>
+            <span class="key-cap">R-CLICK</span>
+            <span class="key-label">Aim (🫧)</span>
           </div>
-        </div>
-
-        <div class="weapon-card" id="weapon-card">
-          <div class="weapon-slot-badge">1</div>
-          <div class="weapon-icon-wrap">
-            <!-- カートゥーン調シャボン玉ランチャー（バブルガトリング）SVG -->
-            <svg viewBox="0 0 112 58" width="102" height="52" class="launcher-svg">
-              <!-- 上部シャボン液タンク -->
-              <ellipse
-                cx="42"
-                cy="16"
-                rx="13"
-                ry="10"
-                fill="#8ef4ff"
-                stroke="#18151f"
-                stroke-width="3.2"
-              />
-              <rect x="37" y="4" width="10" height="5" rx="2" fill="#ffe14d" stroke="#18151f" stroke-width="2.5" />
-              <!-- 本体レシーバー -->
-              <rect
-                x="14"
-                y="22"
-                width="46"
-                height="20"
-                rx="10"
-                fill="#2fc2ff"
-                stroke="#18151f"
-                stroke-width="3.4"
-              />
-              <!-- 後部ピンクキャップ -->
-              <circle cx="17" cy="32" r="9.5" fill="#ff62ad" stroke="#18151f" stroke-width="3.2" />
-              <!-- グリップ -->
-              <rect
-                x="30"
-                y="40"
-                width="10"
-                height="13"
-                rx="4"
-                fill="#3a324d"
-                stroke="#18151f"
-                stroke-width="3"
-              />
-              <!-- マルチバレル -->
-              <rect x="58" y="22" width="32" height="6.5" rx="3" fill="#ffdf45" stroke="#18151f" stroke-width="2.8" />
-              <rect x="58" y="29" width="32" height="6.5" rx="3" fill="#ff62ad" stroke="#18151f" stroke-width="2.8" />
-              <rect x="58" y="36" width="32" height="6.5" rx="3" fill="#ffdf45" stroke="#18151f" stroke-width="2.8" />
-              <!-- マズルリング -->
-              <rect x="86" y="20" width="9" height="24" rx="4.5" fill="#2fc2ff" stroke="#18151f" stroke-width="3.2" />
-              <!-- 飛び出す小さな泡 -->
-              <circle cx="102" cy="24" r="5" fill="#8ef4ff" stroke="#18151f" stroke-width="2.2" />
-              <circle cx="105" cy="36" r="3.5" fill="#ff9be2" stroke="#18151f" stroke-width="2" />
-            </svg>
-          </div>
-          <div class="weapon-name">BUBBLE GATLING</div>
-
-          <!-- 残りシャボン液ゲージ＋数値 -->
-          <div class="soap-gauge-wrap">
-            <div class="soap-bar-outer">
-              <div class="soap-bar-fill" id="soap-bar-fill"></div>
-            </div>
-            <div class="soap-ammo-text">
-              <span id="soap-ammo-current">100</span><span class="soap-ammo-max">/100</span>
-            </div>
+          <div class="control-row">
+            <span class="key-cap">DRAG</span>
+            <span class="key-label">Camera</span>
           </div>
         </div>
       </aside>
 
-      <!-- 勝利・ステージクリアオーバーレイ（rat.jpg の ONE RAT. ロゴ風） -->
+      <!-- 1v1 オンラインレース・ロビーモーダル -->
+      <div id="mp-modal" class="hidden" role="dialog" aria-modal="true" aria-label="お友達とバトル（オンライン対戦）">
+        <div class="mp-card">
+          <div class="mp-header">
+            <h2 class="mp-title">お友達とバトル（オンライン対戦）</h2>
+            <button id="mp-close-btn" class="mp-close-x" type="button" aria-label="閉じる">✕</button>
+          </div>
+          <p class="mp-subtitle">同じ「あいことば」を入力して、離れたお友達と1対1でレース！</p>
+
+          <div class="mp-tabs">
+            <button id="mp-tab-host" class="mp-tab active" type="button">へやを作る（ホスト）</button>
+            <button id="mp-tab-join" class="mp-tab" type="button">へやに入る（ゲスト）</button>
+          </div>
+
+          <div class="mp-input-row">
+            <input
+              id="mp-code-input"
+              class="mp-code-input"
+              type="text"
+              maxlength="20"
+              placeholder="あいことばを入力（例: usagi123）"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <button id="mp-random-btn" class="mp-random-btn" type="button" title="ランダムにあいことばを生成">
+              🎲 ランダム生成
+            </button>
+          </div>
+
+          <div class="mp-actions-row">
+            <button id="mp-submit-btn" class="toon-button mp-primary-btn" type="button">
+              へやを作って待つ
+            </button>
+            <button id="mp-copy-btn" class="mp-copy-btn hidden" type="button">
+              📋 あいことばをコピー
+            </button>
+          </div>
+
+          <div id="mp-status-badge" class="mp-status-badge idle">あいことばを決めてスタートしよう！</div>
+
+          <button id="mp-solo-btn" class="mp-solo-btn" type="button">
+            タイトルへ戻る
+          </button>
+        </div>
+      </div>
+
+      <!-- 同期スタートカウントダウン -->
+      <div id="countdown-overlay" class="hidden" aria-live="assertive">
+        <div id="countdown-text" class="countdown-text">3</div>
+      </div>
+
+      <!-- ゴール達成バナー -->
       <div id="clear-overlay" class="hidden">
         <div class="clear-banner">
-          <div class="clear-sub-badge">VICTORY!</div>
-          <h1 class="clear-logo">STAGE CLEAR!</h1>
-          <p class="clear-desc">森の巨大魔物クマをシャボン玉でやっつけた！</p>
-          <button id="replay-btn" class="toon-button" type="button">
-            もういちど あそぶ
-          </button>
+          <div id="clear-sub-badge" class="clear-sub-badge">QUALIFIED!</div>
+          <h1 id="clear-logo" class="clear-logo">STAGE CLEAR!</h1>
+          <p class="clear-desc" id="clear-time-text">TIME 00:00.00</p>
+          <div class="clear-btn-row">
+            <button id="rematch-btn" class="toon-button hidden" type="button">
+              もういちど対戦
+            </button>
+            <button id="replay-btn" class="toon-button" type="button">
+              もういちどあそぶ (R)
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -38,8 +38,56 @@ function createGuideRingTexture() {
  * - 通常移動時：4足歩行（アイドル／対角線歩き／ギャロップ走行）＋背中にランチャーを背負う
  * - 照準・発射時：後ろ足でグッと踏ん張って上体を起こし、ランチャーを前方へ構えて反動でブルブル震えながら連射！
  */
+function createNameplateSprite(label) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+
+  // 太黒枠カートゥーンピル背景
+  const x = 18;
+  const y = 16;
+  const w = 220;
+  const h = 62;
+  const r = 31;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+
+  ctx.fillStyle = '#ff6aa8';
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#18151f';
+  ctx.stroke();
+
+  ctx.font = '900 38px Fredoka, "M PLUS Rounded 1c", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#18151f';
+  ctx.strokeText(label, 128, 48);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(label, 128, 48);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(1.9, 0.72, 1);
+  sprite.position.set(0, 1.85, 0);
+  return sprite;
+}
+
 export class RabbitPlayer {
-  constructor(scene) {
+  constructor(scene, options = {}) {
+    this.furColor = options.furColor ?? 0xffffff;
+    this.showGuideRing = options.showGuideRing ?? true;
     this.root = new THREE.Group();
     this.root.position.set(0, 0, 12.5);
     this.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
@@ -81,16 +129,22 @@ export class RabbitPlayer {
     this.guideRing = new THREE.Mesh(ringGeo, ringMat);
     this.guideRing.rotation.x = -Math.PI / 2;
     this.guideRing.position.y = 0.04;
+    this.guideRing.visible = this.showGuideRing;
     scene.add(this.guideRing);
 
     this._targetQuat = new THREE.Quaternion();
     this._upAxis = new THREE.Vector3(0, 1, 0);
 
     this._buildModel();
+
+    if (options.nameplate) {
+      this.nameplate = createNameplateSprite(options.nameplate);
+      this.root.add(this.nameplate);
+    }
   }
 
   _buildModel() {
-    const whiteMat = createToonMaterial(0xffffff);
+    const whiteMat = createToonMaterial(this.furColor);
     const innerEarMat = createToonMaterial(0xff9ec4);
     const pinkMat = createToonMaterial(0xff7aa8);
     const cheekMat = createToonMaterial(0xffa3c2);
