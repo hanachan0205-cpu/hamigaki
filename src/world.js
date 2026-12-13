@@ -943,9 +943,6 @@ export function buildForestWorld(scene) {
     y: 0.8,
     z: -58.5
   });
-  // バブルランチャー・ピックアップ 1 (スタート直後の台座 & CP1)
-  createLauncherPickup(courseRoot, assets, pickups, { x: 0, y: 0, z: 0.6 });
-  createLauncherPickup(courseRoot, assets, pickups, { x: -3.6, y: 0.8, z: -59.8 });
 
   // =========================================================================
   // ZONE 2: Vine-Spring Bounce Pads ("Lily Leapers")
@@ -1051,7 +1048,6 @@ export function buildForestWorld(scene) {
     y: 3.4,
     z: -130.0
   });
-  createLauncherPickup(courseRoot, assets, pickups, { x: 3.8, y: 3.4, z: -131.2 });
 
   // =========================================================================
   // ZONE 3: Hybrid Gauntlet (Spinning Flowers + Mounted Springs + Swinging Acorns)
@@ -1159,7 +1155,6 @@ export function buildForestWorld(scene) {
     y: 4.8,
     z: -184.8
   });
-  createLauncherPickup(courseRoot, assets, pickups, { x: -3.2, y: 4.8, z: -185.4 });
 
   // ファイナル苔ブリッジ + スイングドングリ
   createBoxPlatform(courseRoot, assets, boxPlatforms, {

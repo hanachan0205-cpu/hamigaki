@@ -10,8 +10,7 @@ import {
   createBouncePad,
   createSwingingAcorn,
   createCheckpointGate,
-  createGoalArch,
-  createLauncherPickup
+  createGoalArch
 } from './world.js';
 
 /**
@@ -495,7 +494,6 @@ export function buildCourse2World(scene) {
     d: 8.5,
     topY: 5.5
   });
-  createLauncherPickup(courseRoot, assets, pickups, { x: -3.4, y: 5.5, z: -24.0 });
 
   // 右へ折り返す登りスロープ2 (X: 5.5 -> 19.5, Y: 5.5 -> 8.5)
   createRampPlatform(courseRoot, assets, ramps, {
@@ -625,7 +623,6 @@ export function buildCourse2World(scene) {
     phase: 0.4,
     rotY: Math.PI / 2
   });
-  createLauncherPickup(courseRoot, assets, pickups, { x: 1.5, y: 14.0, z: -49.0 });
 
   // Checkpoint 2 への小スロープ (X: -15 -> -20, Y: 14.0 -> 16.5)
   createRampPlatform(courseRoot, assets, ramps, {
@@ -702,7 +699,6 @@ export function buildCourse2World(scene) {
     petalMat: assets.mat.pink,
     centerMat: assets.mat.skyBlue
   });
-  createLauncherPickup(courseRoot, assets, pickups, { x: -6.0, y: 23.5, z: -22.0 });
 
   createBouncePad(courseRoot, assets, bouncePads, {
     x: 3.0,

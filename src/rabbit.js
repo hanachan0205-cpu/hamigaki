@@ -495,9 +495,29 @@ export class RabbitPlayer {
 
     // 4. ジャンプ中ポーズ
     const jumpUp = THREE.MathUtils.clamp(this.velocity.y / 10, -1, 1);
-    const airFront = -0.55 - jumpUp * 0.35;
-    const airBack = 0.65 + jumpUp * 0.35;
-    const airPitch = -jumpUp * 0.28;
+    // 離陸・着地の検出（スクワッシュ＆ストレッチ用）
+    if (this._prevGrounded === undefined) this._prevGrounded = true;
+    if (this._landSquash === undefined) this._landSquash = 0;
+    if (this._airTime === undefined) this._airTime = 0;
+    if (this._prevGrounded && !this.isGrounded) this._airTime = 0;
+    if (!this.isGrounded) {
+      this._airTime += dt;
+      this._lastAirVy = this.velocity.y;
+    }
+    if (!this._prevGrounded && this.isGrounded) {
+      this._landSquash = THREE.MathUtils.clamp(-(this._lastAirVy || 0) / 13, 0.35, 1);
+    }
+    this._prevGrounded = this.isGrounded;
+    this._landSquash = Math.max(0, this._landSquash - dt * 4.2);
+    const landS = Math.sin(Math.min(1, this._landSquash) * Math.PI * 0.5) * this._landSquash;
+
+    // 上昇：前足を前に伸ばし後足を蹴り伸ばす／頂点：丸まる／下降：着地に備え足を前へ
+    const rising = THREE.MathUtils.smoothstep(this.velocity.y, 1.5, 6);
+    const falling = THREE.MathUtils.smoothstep(-this.velocity.y, 1.5, 7);
+    const apex = Math.max(0, 1 - rising - falling);
+    const airFront = -1.15 * rising - 1.0 * apex - 0.35 * falling;
+    const airBack = 1.05 * rising + 0.55 * apex + 0.2 * falling - 0.0;
+    const airPitch = -rising * 0.3 + falling * 0.22 + apex * 0.04;
 
     // --- 4足歩行ベース姿勢 ---
     const quadY = idleBlend * idleY + this.walkBlend * walkY + this.runBlend * hopHeight;
@@ -526,17 +546,24 @@ export class RabbitPlayer {
       this.runBlend * runStretchZ +
       this.airBlend * (1 + Math.abs(jumpUp) * 0.08);
 
+    // 空中ストレッチ（上昇で縦に伸び、頂点で丸まる）＋着地スクワッシュ
+    const airStretch = this.airBlend * (rising * 0.14 - apex * 0.05 + falling * 0.06);
+    const squashY = 1 + airStretch - landS * 0.26;
+    const squashXZ = 1 - airStretch * 0.45 + landS * 0.13;
+    this.bodyPivot.position.y -= landS * 0.09;
+
     this.bodyPivot.scale.set(
-      1 + kickBack * 0.18 * this.stanceBlend,
-      THREE.MathUtils.lerp(quadScaleY, 1.04 - kickBack * 0.15, this.stanceBlend),
-      THREE.MathUtils.lerp(quadScaleZ, 0.96 - kickBack * 0.25, this.stanceBlend)
+      (1 + kickBack * 0.18 * this.stanceBlend) * squashXZ,
+      THREE.MathUtils.lerp(quadScaleY, 1.04 - kickBack * 0.15, this.stanceBlend) * squashY,
+      THREE.MathUtils.lerp(quadScaleZ, 0.96 - kickBack * 0.25, this.stanceBlend) * squashXZ
     );
 
     // 4本の足ピボット回転（発射構え時は後ろ足が地面を踏みしめ、前足でランチャーを抱える）
-    const qFL = this.walkBlend * walkFL + this.runBlend * runFront + this.airBlend * airFront;
-    const qFR = this.walkBlend * walkFR + this.runBlend * runFront + this.airBlend * airFront;
-    const qBL = this.walkBlend * walkBL + this.runBlend * runBack + this.airBlend * airBack;
-    const qBR = this.walkBlend * walkBR + this.runBlend * runBack + this.airBlend * airBack;
+    const landBend = landS * 0.5; // 着地で足を曲げて衝撃を吸収
+    const qFL = this.walkBlend * walkFL + this.runBlend * runFront + this.airBlend * airFront - landBend;
+    const qFR = this.walkBlend * walkFR + this.runBlend * runFront + this.airBlend * airFront - landBend;
+    const qBL = this.walkBlend * walkBL + this.runBlend * runBack + this.airBlend * airBack + landBend;
+    const qBR = this.walkBlend * walkBR + this.runBlend * runBack + this.airBlend * airBack + landBend;
 
     const stanceFrontL = -0.35 + rumble * 1.8;
     const stanceFrontR = -0.45 - rumble * 1.8;

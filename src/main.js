@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import './style.css';
 import { buildForestWorld } from './world.js';
 import { buildCourse2World } from './course2.js';
+import { buildCourse3World, createGoldenKeyMesh } from './course3.js';
+import { buildCourse4World } from './course4.js';
+import { buildCourse5World } from './course5.js';
+import { buildCourse6World } from './course6.js';
 import { RabbitPlayer } from './rabbit.js';
 import { ParticleSystem } from './particles.js';
 import { soundFX } from './audio.js';
@@ -22,6 +26,10 @@ const courseSelectOverlay = document.getElementById('course-select-overlay');
 const courseSelectModeBadge = document.getElementById('course-select-mode-badge');
 const btnSelectCourse1 = document.getElementById('btn-select-course1');
 const btnSelectCourse2 = document.getElementById('btn-select-course2');
+const btnSelectCourse3 = document.getElementById('btn-select-course3');
+const btnSelectCourse4 = document.getElementById('btn-select-course4');
+const btnSelectCourse5 = document.getElementById('btn-select-course5');
+const btnSelectCourse6 = document.getElementById('btn-select-course6');
 const btnCourseBackTitle = document.getElementById('btn-course-back-title');
 const titleBackBtn = document.getElementById('title-back-btn');
 const timerEl = document.getElementById('stage-timer');
@@ -30,6 +38,16 @@ const rankChip = document.getElementById('rank-chip');
 const rankEl = document.getElementById('rank-indicator');
 const ammoChip = document.getElementById('ammo-chip');
 const ammoEl = document.getElementById('ammo-indicator');
+const keyChip = document.getElementById('key-chip');
+const canGameHud = document.getElementById('can-game-hud');
+const canBoothLabel = document.getElementById('can-booth-label');
+const canRoundLabel = document.getElementById('can-round-label');
+const canRemainLabel = document.getElementById('can-remain-label');
+const canResetBtn = document.getElementById('can-reset-btn');
+const canExitBtn = document.getElementById('can-exit-btn');
+const bearTalkBar = document.getElementById('bear-talk-bar');
+const bearSpeechBubble = document.getElementById('bear-speech-bubble');
+const bearTalkBtn = document.getElementById('bear-talk-btn');
 const restartBtn = document.getElementById('restart-btn');
 const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
 const bgmToggleIcon = document.getElementById('bgm-toggle-icon');
@@ -103,14 +121,32 @@ const playerBubbleTrap = new BubbleTrapVisual(player.root);
 const rivalBubbleTrap = new BubbleTrapVisual(rival.root);
 const raceBubbles = new RaceBubbleManager(scene);
 
+// コース3用：獲得後にうさぎの後ろをふわふわ追従する「黄金のカギ」3Dメッシュ
+const playerKeyVisual = createGoldenKeyMesh(0.85);
+playerKeyVisual.visible = false;
+scene.add(playerKeyVisual);
+
+const rivalKeyVisual = createGoldenKeyMesh(0.85);
+rivalKeyVisual.visible = false;
+scene.add(rivalKeyVisual);
+
+const COURSE_BUILDERS = {
+  course1: buildForestWorld,
+  course2: buildCourse2World,
+  course3: buildCourse3World,
+  course4: buildCourse4World,
+  course5: buildCourse5World,
+  course6: buildCourse6World
+};
+
 function loadCourse(courseId) {
-  const nextId = courseId === 'course2' ? 'course2' : 'course1';
+  const nextId = COURSE_BUILDERS[courseId] ? courseId : 'course1';
   selectedCourseId = nextId;
   if (world && world.id === nextId) return;
   if (world && world.dispose) {
     world.dispose();
   }
-  world = nextId === 'course2' ? buildCourse2World(scene) : buildForestWorld(scene);
+  world = COURSE_BUILDERS[nextId](scene);
   cpuRival.setWorld(world);
   respawnPos = world.startSpawn.clone();
 }
@@ -140,12 +176,17 @@ const rivalNet = {
   zone: 1,
   launcher: false,
   trapped: false,
+  hasKey: false,
   tumbleX: 0,
   tumbleZ: 0
 };
 
-// --- バブルランチャー＆5秒バブルトラップ状態 ---
+// --- バブルランチャー＆5秒バブルトラップ＆コース3屋台状態 ---
 let playerAmmo = 0;
+let isCanChallengeActive = false;
+let playerHasKey = false;
+let playerDoorUnlocked = false;
+let doorToastCooldown = 0;
 let isAimMode = false;
 let fireFlashTimer = 0;
 let fireCooldown = 0;
@@ -156,6 +197,11 @@ let aimMouseInitialized = false;
 const aimRayDir = new THREE.Vector3();
 const aimTargetPoint = new THREE.Vector3();
 const aimShootDir = new THREE.Vector3();
+const minigameRaycaster = new THREE.Raycaster();
+const minigameNdc = new THREE.Vector2();
+const minigameTargetPlane = new THREE.Plane();
+const minigamePlaneNormal = new THREE.Vector3(0, 0, 1);
+const minigameHitPoint = new THREE.Vector3();
 
 // --- ゲーム状態 ---
 let elapsedTime = 0;
@@ -165,6 +211,9 @@ let stageCleared = false;
 let respawnPos = world.startSpawn.clone();
 
 let standingDisc = null;
+let standingDynPlat = null;
+let standingSlideRamp = null;
+let speedRingCooldown = 0;
 let canDive = false;
 let isDiving = false;
 let diveTimer = 0;
@@ -221,14 +270,18 @@ function updateHud() {
   zoneEl.textContent = `Zone ${currentZone}/4`;
 }
 
+function hasLauncherAvailable() {
+  return playerAmmo > 0 || isCanChallengeActive;
+}
+
 function updateLauncherHud() {
-  const hasLauncher = playerAmmo > 0;
+  const hasLauncher = hasLauncherAvailable();
   if (player.launcherRig) {
     player.launcherRig.visible = hasLauncher;
   }
   ammoChip.classList.toggle('hidden', !hasLauncher);
   ammoChip.classList.toggle('aiming', hasLauncher && isAimMode);
-  ammoEl.textContent = String(playerAmmo);
+  ammoEl.textContent = isCanChallengeActive ? '∞' : String(playerAmmo);
 
   const showReticle = hasLauncher && isAimMode && gameState === 'playing' && !stageCleared;
   reticleEl.classList.toggle('hidden', !showReticle);
@@ -240,7 +293,12 @@ function updateLauncherHud() {
 }
 
 function setAimMode(next) {
-  const want = Boolean(next) && playerAmmo > 0 && gameState === 'playing' && !stageCleared && playerBubbleTrapTimer <= 0;
+  const want =
+    Boolean(next) &&
+    hasLauncherAvailable() &&
+    gameState === 'playing' &&
+    !stageCleared &&
+    playerBubbleTrapTimer <= 0;
   if (want === isAimMode) {
     updateLauncherHud();
     return;
@@ -252,31 +310,141 @@ function setAimMode(next) {
 }
 
 function toggleAimMode() {
-  if (playerAmmo <= 0 || gameState !== 'playing' || stageCleared || playerBubbleTrapTimer > 0) return;
+  if (!hasLauncherAvailable() || gameState !== 'playing' || stageCleared || playerBubbleTrapTimer > 0) {
+    return;
+  }
   setAimMode(!isAimMode);
 }
 
-function firePlayerBubble() {
+function getMyFestivalSlot() {
+  if (!world.festival) return null;
+  const isGuest = raceMode === 'multi' && mp.role === 'guest';
+  const boothIdx = world.festival.getPlayerBoothIndex(isGuest);
+  const otherIdx = boothIdx === 0 ? 1 : 0;
+  const booth = world.festival.booths[boothIdx];
+  const canGame = world.festival.canGames[boothIdx];
+  canGame.ownerTag = 'player';
+  if (world.festival.canGames[otherIdx]) {
+    world.festival.canGames[otherIdx].ownerTag = 'cpu';
+  }
+  return { boothIdx, booth, canGame };
+}
+
+function resetReticleCenter() {
+  reticleEl.style.left = '';
+  reticleEl.style.top = '';
+}
+
+function exitBearCanChallenge() {
+  isCanChallengeActive = false;
+  document.body.classList.remove('in-can-minigame');
+  canGameHud.classList.add('hidden');
+  resetReticleCenter();
+  setAimMode(false);
+  updateLauncherHud();
+}
+
+function startBearCanChallenge() {
+  if (!world.festival || gameState !== 'playing' || stageCleared || playerHasKey) return;
+  const slot = getMyFestivalSlot();
+  if (!slot) return;
+  const { boothIdx, booth, canGame } = slot;
+  const { bear } = world.festival;
+
+  isCanChallengeActive = true;
+  document.body.classList.add('in-can-minigame');
+
+  const resumeRound = canGame.round >= 1 && canGame.round <= 3 ? canGame.round : 1;
+  canGame.spawnRound(resumeRound);
+  bear.cheerTimer = 1.6;
+  bearTalkBar.classList.add('hidden');
+
+  // 自分の専用射的ブース（1Pは左台、2Pゲストは右台）正面へ配置
+  player.root.position.copy(booth.standPos);
+  player.velocity.set(0, 0, 0);
+  player.isGrounded = true;
+  camYaw = 0;
+  camPitch = 0.04;
+  player.root.quaternion.setFromAxisAngle(upAxis, Math.PI);
+
+  if (canBoothLabel) {
+    canBoothLabel.textContent =
+      raceMode === 'solo' ? '専用ミニゲーム画面' : `${boothIdx + 1}P 専用ミニゲーム画面`;
+  }
+
+  resetReticleCenter();
+  soundFX.playBottlePickup();
+  setAimMode(true);
+  updateCanGameHud();
+  showToast('🎯 缶たおしスタート！すべての缶を台から落とそう！');
+}
+
+function updateCanGameHud() {
+  if (!world.festival || !isCanChallengeActive) {
+    canGameHud.classList.add('hidden');
+    return;
+  }
+  const slot = getMyFestivalSlot();
+  if (!slot) return;
+  const { canGame } = slot;
+  const descMap = {
+    1: '下から 3-2-1 タワー',
+    2: '下から 4-3-2-1 タワー',
+    3: '下から 5-4-3-2-1 タワー'
+  };
+  const r = Math.min(3, Math.max(1, canGame.round));
+  canRoundLabel.textContent = `🎯 ROUND ${r}/3（${descMap[r]}）`;
+  canRemainLabel.textContent = `台の上：のこり ${canGame.getRemainingCount()} 缶`;
+  canGameHud.classList.remove('hidden');
+}
+
+function firePlayerBubble(screenX = null, screenY = null) {
   if (
     gameState !== 'playing' ||
     stageCleared ||
     countdownRemaining > 0 ||
     playerBubbleTrapTimer > 0 ||
-    playerAmmo <= 0 ||
+    !hasLauncherAvailable() ||
     fireCooldown > 0
   ) {
     return;
   }
 
-  fireCooldown = 0.28;
+  fireCooldown = isCanChallengeActive ? 0.32 : 0.24;
   fireFlashTimer = 0.25;
-  playerAmmo = Math.max(0, playerAmmo - 1);
+  if (!isCanChallengeActive) {
+    playerAmmo = Math.max(0, playerAmmo - 1);
+  }
 
-  // カメラ中央レティクル方向へ高速バブル弾を発射
-  camera.getWorldDirection(aimRayDir);
-  aimTargetPoint.copy(camera.position).addScaledVector(aimRayDir, 42);
   const muzzle = player.getMuzzleWorldPosition();
-  aimShootDir.subVectors(aimTargetPoint, muzzle).normalize();
+
+  if (isCanChallengeActive && screenX !== null && screenY !== null && world.festival) {
+    // 専用ミニゲーム画面：クリック／タップした画面座標の缶へ正確にレイキャスト射撃！
+    const slot = getMyFestivalSlot();
+    minigameNdc.x = (screenX / window.innerWidth) * 2 - 1;
+    minigameNdc.y = -(screenY / window.innerHeight) * 2 + 1;
+    minigameRaycaster.setFromCamera(minigameNdc, camera);
+
+    const tableZ = slot ? slot.booth.tableWorldZ : -29.4;
+    minigameTargetPlane.setFromNormalAndCoplanarPoint(
+      minigamePlaneNormal,
+      new THREE.Vector3(0, 0, tableZ)
+    );
+    if (minigameRaycaster.ray.intersectPlane(minigameTargetPlane, minigameHitPoint)) {
+      aimTargetPoint.copy(minigameHitPoint);
+    } else {
+      aimTargetPoint
+        .copy(minigameRaycaster.ray.origin)
+        .addScaledVector(minigameRaycaster.ray.direction, 12);
+    }
+    aimShootDir.subVectors(aimTargetPoint, muzzle).normalize();
+    player.rotateTowards(aimShootDir.x, aimShootDir.z, 0.25, 30);
+  } else {
+    // 通常コース：カメラ中央レティクル方向へ高速バブル弾を発射
+    camera.getWorldDirection(aimRayDir);
+    aimTargetPoint.copy(camera.position).addScaledVector(aimRayDir, 42);
+    aimShootDir.subVectors(aimTargetPoint, muzzle).normalize();
+  }
 
   raceBubbles.fire(muzzle, aimShootDir, 'player', 38);
   player.triggerRecoil();
@@ -295,7 +463,7 @@ function firePlayerBubble() {
     });
   }
 
-  if (playerAmmo <= 0) {
+  if (!isCanChallengeActive && playerAmmo <= 0) {
     isAimMode = false;
   }
   updateLauncherHud();
@@ -342,6 +510,7 @@ function applyHeavyKnockback(vx, vy, vz, hitPoint) {
 function triggerJump() {
   if (
     gameState !== 'playing' ||
+    isCanChallengeActive ||
     !player.isGrounded ||
     stageCleared ||
     diveRecoveryTimer > 0 ||
@@ -370,6 +539,7 @@ function triggerJump() {
 function triggerMidAirDive() {
   if (
     gameState !== 'playing' ||
+    isCanChallengeActive ||
     stageCleared ||
     player.isGrounded ||
     !canDive ||
@@ -411,6 +581,9 @@ function respawnAtCheckpoint() {
   player.velocity.set(0, 0, 0);
   player.isGrounded = false;
   standingDisc = null;
+  standingDynPlat = null;
+  standingSlideRamp = null;
+  speedRingCooldown = 0;
   isDiving = false;
   canDive = false;
   diveTimer = 0;
@@ -449,6 +622,12 @@ function resetGame() {
   toastTimer = 0;
 
   playerAmmo = 0;
+  isCanChallengeActive = false;
+  document.body.classList.remove('in-can-minigame');
+  resetReticleCenter();
+  playerHasKey = false;
+  playerDoorUnlocked = false;
+  doorToastCooldown = 0;
   isAimMode = false;
   fireFlashTimer = 0;
   fireCooldown = 0;
@@ -456,6 +635,13 @@ function resetGame() {
   rivalBubbleTrapTimer = 0;
   playerBubbleTrap.update(0, 0);
   rivalBubbleTrap.update(0, 0);
+  playerKeyVisual.visible = false;
+  rivalKeyVisual.visible = false;
+  keyChip.classList.add('hidden');
+  const keyValEl = keyChip.querySelector('.hud-key-value');
+  if (keyValEl) keyValEl.textContent = 'カギ所持';
+  canGameHud.classList.add('hidden');
+  bearTalkBar.classList.add('hidden');
   raceBubbles.clearAll();
 
   world.reset();
@@ -749,6 +935,7 @@ const mp = new MultiplayerManager({
     rivalNet.zone = data.zone || 1;
     rivalNet.launcher = Boolean(data.launcher);
     rivalNet.trapped = Boolean(data.trapped);
+    rivalNet.hasKey = Boolean(data.hasKey);
   },
   onEvent(evt) {
     if (evt.t === 'start') {
@@ -794,6 +981,41 @@ btnCpuCourse.addEventListener('click', () => openCourseSelect('cpu'));
 btnVsCourse.addEventListener('click', () => openCourseSelect('multi'));
 btnSelectCourse1.addEventListener('click', () => handleCourseChosen('course1'));
 btnSelectCourse2.addEventListener('click', () => handleCourseChosen('course2'));
+if (btnSelectCourse3) {
+  btnSelectCourse3.addEventListener('click', () => handleCourseChosen('course3'));
+}
+if (btnSelectCourse4) {
+  btnSelectCourse4.addEventListener('click', () => handleCourseChosen('course4'));
+}
+if (btnSelectCourse5) {
+  btnSelectCourse5.addEventListener('click', () => handleCourseChosen('course5'));
+}
+if (btnSelectCourse6) {
+  btnSelectCourse6.addEventListener('click', () => handleCourseChosen('course6'));
+}
+if (bearTalkBtn) {
+  bearTalkBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    startBearCanChallenge();
+  });
+}
+if (canResetBtn) {
+  canResetBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const slot = getMyFestivalSlot();
+    if (slot && isCanChallengeActive) {
+      slot.canGame.spawnRound(slot.canGame.round || 1);
+      updateCanGameHud();
+      soundFX.playAimToggle(true);
+    }
+  });
+}
+if (canExitBtn) {
+  canExitBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    exitBearCanChallenge();
+  });
+}
 btnCourseBackTitle.addEventListener('click', () => {
   courseSelectOverlay.classList.add('hidden');
   titleOverlay.classList.remove('hidden');
@@ -871,6 +1093,12 @@ window.addEventListener('keydown', (e) => {
     toggleAimMode();
   }
 
+  if (e.code === 'KeyF' && !e.repeat && gameState === 'playing' && !stageCleared) {
+    if (!bearTalkBar.classList.contains('hidden')) {
+      startBearCanChallenge();
+    }
+  }
+
   if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !stageCleared) {
     triggerMidAirDive();
   }
@@ -899,11 +1127,22 @@ canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
 });
 
+canvas.addEventListener('pointerdown', (e) => {
+  if (!isCanChallengeActive || stageCleared || gameState !== 'playing') return;
+  if (e.pointerType === 'touch' || e.button === 0) {
+    e.preventDefault();
+    reticleEl.style.left = `${e.clientX}px`;
+    reticleEl.style.top = `${e.clientY}px`;
+    firePlayerBubble(e.clientX, e.clientY);
+  }
+});
+
 canvas.addEventListener('mousedown', (e) => {
   if (stageCleared || gameState !== 'playing') return;
+  if (isCanChallengeActive) return;
 
   if (e.button === 2) {
-    if (playerAmmo > 0) {
+    if (hasLauncherAvailable()) {
       toggleAimMode();
     } else {
       triggerMidAirDive();
@@ -912,7 +1151,7 @@ canvas.addEventListener('mousedown', (e) => {
   }
 
   if (e.button === 0) {
-    if (isAimMode && playerAmmo > 0) {
+    if (isAimMode && hasLauncherAvailable()) {
       firePlayerBubble();
       return;
     }
@@ -941,6 +1180,11 @@ window.addEventListener('mouseup', (e) => {
 
 window.addEventListener('mousemove', (e) => {
   if (stageCleared || gameState !== 'playing') return;
+  if (isCanChallengeActive) {
+    reticleEl.style.left = `${e.clientX}px`;
+    reticleEl.style.top = `${e.clientY}px`;
+    return;
+  }
 
   const isLocked = document.pointerLockElement === canvas;
   if (isLocked) {
@@ -1016,6 +1260,8 @@ function findSupportBelow(x, z, prevY, currY) {
   let bestY = -Infinity;
   let bestDisc = null;
   let bestPad = null;
+  let bestDynPlat = null;
+  let bestSlideRamp = null;
   const r = player.radius * 0.72;
 
   // 1. 静的ボックス足場
@@ -1031,6 +1277,8 @@ function findSupportBelow(x, z, prevY, currY) {
           bestY = box.topY;
           bestDisc = null;
           bestPad = null;
+          bestDynPlat = null;
+          bestSlideRamp = null;
         }
       }
     }
@@ -1046,11 +1294,35 @@ function findSupportBelow(x, z, prevY, currY) {
         z <= ramp.cz + ramp.halfD + r
       ) {
         const ry = ramp.getHeightAt(x, z);
-        if (prevY >= ry - 0.85 && currY <= ry + 0.35 && ry > bestY) {
+        const snapUp = ramp.isDashFloor ? 0.95 : 0.4;
+        if (prevY >= ry - 0.95 && currY <= ry + snapUp && ry > bestY) {
           bestY = ry;
           bestDisc = null;
           bestPad = null;
+          bestDynPlat = null;
+          bestSlideRamp = ramp.isSlide ? ramp : null;
         }
+      }
+    }
+  }
+
+  // 1.8 動的足場（Course 4 風車パドル・消える紅葉、Course 5 昇降リフト、Course 6 点滅キノコ）
+  if (world.dynamicPlatforms) {
+    for (const plat of world.dynamicPlatforms) {
+      if (!plat.active) continue;
+      const hit =
+        plat.shape === 'disc'
+          ? Math.hypot(x - plat.cx, z - plat.cz) <= plat.radius + r * 0.6
+          : x >= plat.cx - plat.halfW - r &&
+            x <= plat.cx + plat.halfW + r &&
+            z >= plat.cz - plat.halfD - r &&
+            z <= plat.cz + plat.halfD + r;
+      if (hit && prevY >= plat.topY - 0.75 && currY <= plat.topY + 0.35 && plat.topY > bestY) {
+        bestY = plat.topY;
+        bestDisc = null;
+        bestPad = null;
+        bestDynPlat = plat;
+        bestSlideRamp = null;
       }
     }
   }
@@ -1064,6 +1336,8 @@ function findSupportBelow(x, z, prevY, currY) {
           bestY = disc.topY;
           bestDisc = disc;
           bestPad = null;
+          bestDynPlat = null;
+          bestSlideRamp = null;
         }
       }
     }
@@ -1078,12 +1352,20 @@ function findSupportBelow(x, z, prevY, currY) {
           bestY = pad.y;
           bestDisc = null;
           bestPad = pad;
+          bestDynPlat = null;
+          bestSlideRamp = null;
         }
       }
     }
   }
 
-  return { supportY: bestY, disc: bestDisc, pad: bestPad };
+  return {
+    supportY: bestY,
+    disc: bestDisc,
+    pad: bestPad,
+    dynPlat: bestDynPlat,
+    slideRamp: bestSlideRamp
+  };
 }
 
 /**
@@ -1127,6 +1409,21 @@ function findShadowFloorY(x, y, z) {
   for (const pad of world.bouncePads) {
     if (Math.hypot(x - pad.x, z - pad.z) <= pad.radius + r && pad.y <= y + 0.5) {
       floorY = Math.max(floorY, pad.y);
+    }
+  }
+  if (world.dynamicPlatforms) {
+    for (const plat of world.dynamicPlatforms) {
+      if (!plat.active || plat.topY > y + 0.5) continue;
+      const hit =
+        plat.shape === 'disc'
+          ? Math.hypot(x - plat.cx, z - plat.cz) <= plat.radius + r
+          : x >= plat.cx - plat.halfW - r &&
+            x <= plat.cx + plat.halfW + r &&
+            z >= plat.cz - plat.halfD - r &&
+            z <= plat.cz + plat.halfD + r;
+      if (hit) {
+        floorY = Math.max(floorY, plat.topY);
+      }
     }
   }
   return floorY;
@@ -1198,6 +1495,7 @@ function animate() {
   if (fireCooldown > 0) fireCooldown = Math.max(0, fireCooldown - dt);
   if (fireFlashTimer > 0) fireFlashTimer = Math.max(0, fireFlashTimer - dt);
   if (rivalBubbleTrapTimer > 0) rivalBubbleTrapTimer = Math.max(0, rivalBubbleTrapTimer - dt);
+  if (speedRingCooldown > 0) speedRingCooldown = Math.max(0, speedRingCooldown - dt);
 
   const isRacing = gameState === 'playing' && !stageCleared && countdownRemaining <= 0;
 
@@ -1236,6 +1534,10 @@ function animate() {
 
     rotDeltaQuat.setFromAxisAngle(upAxis, dAngle);
     player.root.quaternion.premultiply(rotDeltaQuat);
+  } else if (player.isGrounded && standingDynPlat && standingDynPlat.active && !stageCleared) {
+    player.root.position.x += standingDynPlat.dx || 0;
+    player.root.position.z += standingDynPlat.dz || 0;
+    player.root.position.y = standingDynPlat.topY;
   }
 
   // 3. カメラ向き基準の移動入力（WASD / 矢印 ＋ モバイル3Dアナログスティック）
@@ -1255,14 +1557,22 @@ function animate() {
   camRight.set(Math.cos(camYaw), 0, -Math.sin(camYaw)).normalize();
 
   moveDir.set(0, 0, 0);
-  if (gameState === 'playing' && !stageCleared && countdownRemaining <= 0 && !isPlayerTrapped) {
+  if (
+    gameState === 'playing' &&
+    !stageCleared &&
+    countdownRemaining <= 0 &&
+    !isPlayerTrapped &&
+    !isCanChallengeActive
+  ) {
     moveDir.addScaledVector(camForward, inputZ);
     moveDir.addScaledVector(camRight, inputX);
   }
 
   const moveMag = Math.min(1, moveDir.length());
   const isMovingInput = moveMag > 0.02;
-  const maxSpeed = isAimMode ? 6.4 : 9.4;
+  const onSlideChute = player.isGrounded && standingSlideRamp && !isAimMode;
+  const onDashFloor = Boolean(onSlideChute && standingSlideRamp.isDashFloor);
+  const maxSpeed = isAimMode ? 6.4 : onDashFloor ? 19.5 : onSlideChute ? 13.8 : 9.4;
 
   if (isPlayerTrapped) {
     player.velocity.set(0, 0, 0);
@@ -1276,6 +1586,24 @@ function animate() {
     // ダイブ中はわずかに空気抵抗＋微調整ステアリング
     player.velocity.x *= Math.exp(-1.2 * dt);
     player.velocity.z *= Math.exp(-1.2 * dt);
+  } else if (onDashFloor && isRacing) {
+    // ★ ダッシュ床：キー入力なしでも前方へ自動高速ダッシュ！左右ステアリングも自在
+    const dashBoost = 1 - Math.exp(-12.0 * dt);
+    const steerX = isMovingInput ? moveDir.normalize().x * 11.5 : 0;
+    player.velocity.x = THREE.MathUtils.lerp(player.velocity.x, steerX, dashBoost);
+    player.velocity.z = THREE.MathUtils.lerp(
+      player.velocity.z,
+      standingSlideRamp.dashSpeedZ || -19.5,
+      dashBoost
+    );
+    player.rotateTowards(player.velocity.x, player.velocity.z, dt, 18.0);
+    targetFov = BASE_FOV + 11;
+    bounceAirTimer = Math.max(bounceAirTimer, 0.35);
+    if (speedRingCooldown <= 0) {
+      speedRingCooldown = 0.55;
+      soundFX.playDive();
+      particles.spawnSparkleBurst(player.root.position.clone(), 8, 0.9);
+    }
   } else if (isMovingInput) {
     moveDir.normalize();
     // アナログスティックの傾きに応じて歩き〜フルギャロップ走行へ滑らかに変速
@@ -1295,6 +1623,44 @@ function animate() {
     player.velocity.z *= Math.exp(-0.65 * dt);
   }
 
+  // 3.5 コース4固有ギミック：下り苔丸太スライダー自然加速・横風ゾーン・スピードブーストリング
+  if (!stageCleared && !isPlayerTrapped && !isCanChallengeActive && isRacing) {
+    if (onSlideChute && standingSlideRamp) {
+      player.velocity.z = Math.max(-14.6, player.velocity.z + standingSlideRamp.slideAccelZ * 0.48 * dt);
+    }
+    if (world.windZones) {
+      const pPos = player.root.position;
+      for (const wz of world.windZones) {
+        if (
+          pPos.x >= wz.minX &&
+          pPos.x <= wz.maxX &&
+          pPos.z >= wz.minZ &&
+          pPos.z <= wz.maxZ &&
+          pPos.y >= wz.minY &&
+          pPos.y <= wz.maxY
+        ) {
+          player.velocity.x += wz.forceX * 1.65 * dt;
+          pPos.x += wz.forceX * 0.35 * dt;
+        }
+      }
+    }
+    if (speedRingCooldown <= 0 && world.speedRings) {
+      const pPos = player.root.position;
+      for (const sr of world.speedRings) {
+        if (Math.hypot(pPos.x - sr.x, pPos.y + 0.65 - sr.y, pPos.z - sr.z) <= sr.radius + 0.75) {
+          player.velocity.z = Math.min(player.velocity.z, sr.boostVz);
+          player.velocity.y = Math.max(player.velocity.y, 2.8);
+          speedRingCooldown = 0.45;
+          bounceAirTimer = Math.max(bounceAirTimer, 0.7);
+          targetFov = BASE_FOV + 10;
+          soundFX.playDive();
+          particles.spawnSparkleBurst(new THREE.Vector3(sr.x, sr.y, sr.z), 12, 1.1);
+          break;
+        }
+      }
+    }
+  }
+
   // 4. 重力・位置更新（バウンド大ジャンプ中はふわっと気持ちいい放物線）
   const prevY = player.root.position.y;
   if (!isPlayerTrapped) {
@@ -1308,7 +1674,7 @@ function animate() {
 
   // 5. 足場着地＆蔓バネ・バウンドパッド判定
   if (!isPlayerTrapped && player.velocity.y <= 0.6) {
-    const { supportY, disc, pad } = findSupportBelow(
+    const { supportY, disc, pad, dynPlat, slideRamp } = findSupportBelow(
       player.root.position.x,
       player.root.position.z,
       prevY,
@@ -1330,6 +1696,8 @@ function animate() {
 
       player.isGrounded = false;
       standingDisc = null;
+      standingDynPlat = null;
+      standingSlideRamp = null;
       isDiving = false;
       canDive = true;
       bounceAirTimer = 1.45;
@@ -1341,6 +1709,9 @@ function animate() {
       particles.spawnBounceRing(new THREE.Vector3(pad.x, pad.y, pad.z), 14);
     } else if (supportY > -Infinity) {
       player.root.position.y = supportY;
+      if (dynPlat && dynPlat.onStep) {
+        dynPlat.onStep();
+      }
       if (isDiving) {
         // ダイブ着地後の素早いリカバリーホップ
         isDiving = false;
@@ -1350,21 +1721,29 @@ function animate() {
         player.velocity.z *= 0.45;
         player.isGrounded = false;
         standingDisc = null;
+        standingDynPlat = null;
+        standingSlideRamp = null;
         particles.spawnRunDust(player.root.position, true);
       } else {
         player.velocity.y = 0;
         player.isGrounded = true;
         standingDisc = disc;
+        standingDynPlat = dynPlat;
+        standingSlideRamp = slideRamp;
         canDive = true;
         bounceAirTimer = 0;
       }
     } else {
       player.isGrounded = false;
       standingDisc = null;
+      standingDynPlat = null;
+      standingSlideRamp = null;
     }
   } else {
     player.isGrounded = false;
     standingDisc = null;
+    standingDynPlat = null;
+    standingSlideRamp = null;
   }
 
   // 6. 回転スイーパーバーとの接触ノックバック判定
@@ -1548,6 +1927,130 @@ function animate() {
     }
   );
 
+  // 7.95 コース3専用：店主くまさん会話・1名1台の専用射的ミニゲーム・黄金のカギ・鍵穴つきの大扉
+  if (doorToastCooldown > 0) doorToastCooldown = Math.max(0, doorToastCooldown - dt);
+  if (world.festival && gameState === 'playing' && !stageCleared) {
+    const { bear, canGames, lockedGate } = world.festival;
+    const slot = getMyFestivalSlot();
+    const myBooth = slot.booth;
+    const myCanGame = slot.canGame;
+    const pPos = player.root.position;
+
+    // (A) くまさん＆自分の射的台への接近判定 -> 会話プロンプト表示
+    const distToBear = Math.hypot(pPos.x - bear.x, pPos.z - bear.z);
+    const distToBooth = Math.hypot(pPos.x - myBooth.standPos.x, pPos.z - myBooth.standPos.z);
+    const nearStall = distToBear < 7.2 || distToBooth < 5.8;
+
+    if (
+      !isCanChallengeActive &&
+      !playerHasKey &&
+      !myCanGame.clearedAll &&
+      nearStall &&
+      countdownRemaining <= 0
+    ) {
+      bearSpeechBubble.textContent =
+        '🐻「いらっしゃい！3つの缶タワー（3-2-1 → 4-3-2-1 → 5-4-3-2-1）をすべて台から落としたらゴールのカギをあげるよ！」';
+      bearTalkBar.classList.remove('hidden');
+    } else {
+      bearTalkBar.classList.add('hidden');
+    }
+
+    // (B-1) プレイヤーの専用ミニゲーム台（1名に1画面）の缶衝突＆物理更新
+    if (isCanChallengeActive) {
+      const hitAnyCan = myCanGame.checkBubbleHits(raceBubbles.projectiles, scene, particles);
+      if (hitAnyCan) {
+        soundFX.playBonk();
+        soundFX.playBubblePop(false);
+        reticleEl.classList.add('hit');
+        setTimeout(() => reticleEl.classList.remove('hit'), 150);
+      }
+      const canResult = myCanGame.update(dt);
+      updateCanGameHud();
+
+      if (canResult === 'round-clear') {
+        bear.cheerTimer = 1.8;
+        soundFX.playCheckpoint();
+        const nextRound = Math.min(3, myCanGame.round + 1);
+        const nextDesc = nextRound === 2 ? '4-3-2-1タワー' : '5-4-3-2-1タワー';
+        showToast(`🎯 全部落とした！次は ROUND ${nextRound}/3（${nextDesc}）だ！`);
+        particles.spawnSparkleBurst(
+          new THREE.Vector3(myBooth.tableWorldX, myBooth.tableWorldY + 1.4, myBooth.tableWorldZ),
+          16,
+          1.2
+        );
+      } else if (canResult === 'all-clear') {
+        playerHasKey = true;
+        keyChip.classList.remove('hidden');
+        exitBearCanChallenge();
+
+        bear.cheerTimer = 3.5;
+        soundFX.playStageClear();
+        particles.spawnPetalBurst(new THREE.Vector3(bear.x, bear.y + 3.2, bear.z), 28, 3.8);
+        particles.spawnSparkleBurst(pPos.clone().add(new THREE.Vector3(0, 1.5, 0)), 18, 1.3);
+        showToast('🔑 3つのタワー完全制覇！くまさんから「黄金のカギ」をもらった！扉へ進もう！');
+      }
+    }
+
+    // (B-2) CPUバトル時：右側2Pブース（canGames[1]）でのCPU独立缶たおし物理更新
+    if (raceMode === 'cpu' && canGames[1] && canGames[1].active) {
+      canGames[1].checkBubbleHits(raceBubbles.projectiles, scene, particles);
+      canGames[1].update(dt);
+    }
+
+    // (C) ゴール前の「鍵穴つきの大扉」ロック衝突 ＆ カギでの解錠アニメーション
+    if (!playerDoorUnlocked) {
+      const inGateX = Math.abs(pPos.x - lockedGate.x) < lockedGate.halfWidth;
+      const inGateY = pPos.y > lockedGate.y - 1.5 && pPos.y < lockedGate.y + 8.5;
+      if (inGateX && inGateY && pPos.z < lockedGate.z + 1.65 && pPos.z > lockedGate.z - 2.6) {
+        if (playerHasKey) {
+          playerDoorUnlocked = true;
+          world.unlockGate();
+          const keyValEl = keyChip.querySelector('.hud-key-value');
+          if (keyValEl) keyValEl.textContent = '扉を解錠！';
+          soundFX.playCheckpoint();
+          soundFX.playBottlePickup();
+          particles.spawnPetalBurst(
+            new THREE.Vector3(lockedGate.x, lockedGate.y + 3.4, lockedGate.z),
+            32,
+            4.2
+          );
+          particles.spawnSparkleBurst(
+            new THREE.Vector3(lockedGate.x, lockedGate.y + 2.8, lockedGate.z + 0.4),
+            20,
+            1.4
+          );
+          showToast('🔓 カギが開いた！ゴールの王冠へ進もう！');
+        } else {
+          pPos.z = lockedGate.z + 1.65;
+          if (player.velocity.z < 0) player.velocity.z = 3.5;
+          if (doorToastCooldown <= 0) {
+            doorToastCooldown = 1.8;
+            soundFX.playBonk();
+            showToast('🔒 カギがかかっている！手前のくまさんの屋台でカギをもらおう！');
+          }
+        }
+      }
+    }
+  } else {
+    bearTalkBar.classList.add('hidden');
+    if (isCanChallengeActive) {
+      exitBearCanChallenge();
+    }
+  }
+
+  // 黄金のカギ 3D追従ビジュアル更新
+  if (world.festival && playerHasKey && !playerDoorUnlocked && gameState === 'playing') {
+    playerKeyVisual.visible = true;
+    playerKeyVisual.position.set(
+      player.root.position.x + Math.sin(elapsedTime * 2.2) * 0.25,
+      player.root.position.y + 1.95 + Math.sin(elapsedTime * 4.2) * 0.16,
+      player.root.position.z + 0.55
+    );
+    playerKeyVisual.rotation.y = elapsedTime * 2.8;
+  } else {
+    playerKeyVisual.visible = false;
+  }
+
   // 8. 固定チェックポイントリング通過判定（通過で鮮やかなエメラルドグリーン発光に変化）
   if (!stageCleared) {
     for (const cp of world.checkpoints) {
@@ -1575,7 +2078,7 @@ function animate() {
 
   // 9. ゴール通過判定
   const reachedGoal = world.isGoalReached
-    ? world.isGoalReached(player.root.position)
+    ? world.isGoalReached(player.root.position, world.festival ? playerDoorUnlocked : true)
     : player.root.position.z <= world.goal.triggerZ &&
       Math.abs(player.root.position.x - world.goal.x) < 7.5 &&
       player.root.position.y >= world.goal.y - 1.5;
@@ -1646,8 +2149,10 @@ function animate() {
     }
   }
 
-  // 11. ダイナミック三人称カメラ（TPS照準時は肩越しズーム／大ジャンプ時は広角FOV）
-  if (isAimMode && !stageCleared && gameState === 'playing') {
+  // 11. ダイナミック三人称カメラ（専用ミニゲーム画面／TPS照準／通常オービット）
+  if (isCanChallengeActive && !stageCleared && gameState === 'playing') {
+    targetFov = BASE_FOV - 6;
+  } else if (isAimMode && !stageCleared && gameState === 'playing') {
     targetFov = BASE_FOV - 8;
   } else if (bounceAirTimer <= 0.25) {
     targetFov = BASE_FOV;
@@ -1700,6 +2205,11 @@ function animate() {
         world.goal.z - 1.5 + Math.cos(orbitT) * 11.5
       );
       targetCamLook.set(world.goal.x, world.goal.y + 2.6, world.goal.z - 2.0);
+    } else if (isCanChallengeActive && world.festival) {
+      // ★ 専用タワー射的ミニゲーム画面カメラ（自分の1台だけを正面クローズアップ！）
+      const slot = getMyFestivalSlot();
+      targetCamPos.copy(slot.booth.minigameCamPos);
+      targetCamLook.copy(slot.booth.minigameCamLook);
     } else if (isAimMode) {
       // TPS肩越し照準カメラ（うさぎの右肩後方から中央レティクル方向を覗く）
       const aimDist = 4.15;
@@ -1836,12 +2346,24 @@ function animate() {
       dive: isDiving,
       stun: knockbackStunTimer > 0,
       zone: currentZone,
-      launcher: playerAmmo > 0,
-      trapped: playerBubbleTrapTimer > 0
+      launcher: hasLauncherAvailable(),
+      trapped: playerBubbleTrapTimer > 0,
+      hasKey: playerHasKey
     });
 
     if (rival.launcherRig) {
       rival.launcherRig.visible = rivalNet.launcher;
+    }
+    if (world.festival && rivalNet.hasKey && rival.root.visible) {
+      rivalKeyVisual.visible = true;
+      rivalKeyVisual.position.set(
+        rival.root.position.x,
+        rival.root.position.y + 1.95 + Math.sin(elapsedTime * 4.2) * 0.16,
+        rival.root.position.z + 0.55
+      );
+      rivalKeyVisual.rotation.y = elapsedTime * 2.8;
+    } else {
+      rivalKeyVisual.visible = false;
     }
     rivalBubbleTrap.update(
       rivalBubbleTrapTimer > 0 ? rivalBubbleTrapTimer : rivalNet.trapped ? 1 : 0,
@@ -1880,10 +2402,10 @@ function animate() {
     }
 
     const myProgress = world.getProgress
-      ? world.getProgress(player.root.position, currentZone)
+      ? world.getProgress(player.root.position, currentZone, playerHasKey)
       : currentZone * 1000 - player.root.position.z;
     const rivalProgress = world.getProgress
-      ? world.getProgress(rivalNet.targetPos, rivalNet.zone)
+      ? world.getProgress(rivalNet.targetPos, rivalNet.zone, rivalNet.hasKey)
       : rivalNet.zone * 1000 - rivalNet.targetPos.z;
     const isFirst = myProgress >= rivalProgress;
     rankEl.textContent = isFirst ? '1st' : '2nd';
@@ -1897,8 +2419,12 @@ function animate() {
       countdownRemaining > 0 || stageCleared,
       {
         playerZone: currentZone,
+        playerHasKey,
         playerTrapped: playerBubbleTrapTimer > 0,
         onBubblePop: () => soundFX.playBubblePop(true),
+        onFireStallBubble: (origin, dir) => {
+          raceBubbles.fire(origin, dir, 'cpu', 34);
+        },
         onFireBubble: (origin, dir) => {
           raceBubbles.fire(origin, dir, 'cpu', 28);
           soundFX.playBubbleShot();
@@ -1906,6 +2432,17 @@ function animate() {
       }
     );
     rivalBubbleTrap.update(cpuRival.bubbleTrapTimer, elapsedTime);
+    if (world.festival && cpuRival.hasKey && rival.root.visible) {
+      rivalKeyVisual.visible = true;
+      rivalKeyVisual.position.set(
+        rival.root.position.x,
+        rival.root.position.y + 1.95 + Math.sin(elapsedTime * 4.2) * 0.16,
+        rival.root.position.z + 0.55
+      );
+      rivalKeyVisual.rotation.y = elapsedTime * 2.8;
+    } else {
+      rivalKeyVisual.visible = false;
+    }
 
     if (cpuResult === 'goal' && !stageCleared) {
       triggerStageClear('lose', cpuRival.finishTime);
@@ -1914,10 +2451,10 @@ function animate() {
     }
 
     const myProgress = world.getProgress
-      ? world.getProgress(player.root.position, currentZone)
+      ? world.getProgress(player.root.position, currentZone, playerHasKey)
       : currentZone * 1000 - player.root.position.z;
     const cpuProgress = world.getProgress
-      ? world.getProgress(rival.root.position, cpuRival.zone)
+      ? world.getProgress(rival.root.position, cpuRival.zone, cpuRival.hasKey)
       : cpuRival.zone * 1000 - rival.root.position.z;
     const isFirst = myProgress >= cpuProgress;
     rankEl.textContent = isFirst ? '1st' : '2nd';

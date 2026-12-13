@@ -225,7 +225,8 @@ export class MultiplayerManager {
       stun: state.stun ? 1 : 0,
       zone: state.zone || 1,
       launcher: state.launcher ? 1 : 0,
-      trapped: state.trapped ? 1 : 0
+      trapped: state.trapped ? 1 : 0,
+      hasKey: state.hasKey ? 1 : 0
     });
   }
 

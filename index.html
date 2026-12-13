@@ -44,10 +44,34 @@
               <span class="course-card-desc">回転フラワー＆蔓バネ大ジャンプの森コース！</span>
             </button>
             <button id="btn-select-course2" class="course-card course-card-2" type="button">
-              <span class="course-card-tag course-card-tag-new">NEW! COURSE 2</span>
+              <span class="course-card-tag">COURSE 2</span>
               <span class="course-card-icon" aria-hidden="true">🟣⛰️</span>
               <span class="course-card-name">コース2：スライム・フォレスト・クライム</span>
-              <span class="course-card-desc">迫る森スライムから逃げて頂上をめざせ！</span>
+              <span class="course-card-desc">そびえ立つ巨大樹の頂上をめざせ！</span>
+            </button>
+            <button id="btn-select-course3" class="course-card course-card-3" type="button">
+              <span class="course-card-tag">COURSE 3</span>
+              <span class="course-card-icon" aria-hidden="true">🐻🎯</span>
+              <span class="course-card-name">コース3：くまさん屋台のシューティング祭り</span>
+              <span class="course-card-desc">屋台の缶たおしをクリアしてカギをゲットしよう！</span>
+            </button>
+            <button id="btn-select-course4" class="course-card course-card-4" type="button">
+              <span class="course-card-tag course-card-tag-new">NEW! COURSE 4</span>
+              <span class="course-card-icon" aria-hidden="true">☁️🍃</span>
+              <span class="course-card-name">コース4：スカイ・スライダー</span>
+              <span class="course-card-desc">丸太スライダーと風車・消える紅葉の雲上コース！</span>
+            </button>
+            <button id="btn-select-course5" class="course-card course-card-5" type="button">
+              <span class="course-card-tag course-card-tag-new">NEW! COURSE 5</span>
+              <span class="course-card-icon" aria-hidden="true">⚙️🕰️</span>
+              <span class="course-card-name">コース5：ぐるぐるタイム</span>
+              <span class="course-card-desc">逆回転ギアと昇降リフト・3連バネの時計遺跡！</span>
+            </button>
+            <button id="btn-select-course6" class="course-card course-card-6" type="button">
+              <span class="course-card-tag course-card-tag-new">NEW! COURSE 6</span>
+              <span class="course-card-icon" aria-hidden="true">🌙✨</span>
+              <span class="course-card-name">コース6：ライトロード</span>
+              <span class="course-card-desc">ホタルと点滅キノコが光る幻想ナイトコース！</span>
             </button>
           </div>
           <button id="btn-course-back-title" class="course-back-btn" type="button">
@@ -93,6 +117,10 @@
           <div class="hud-ammo-chip hidden" id="ammo-chip" title="Bubble Launcher Ammo">
             <span class="hud-ammo-icon" aria-hidden="true">🫧</span>
             <span class="hud-ammo-value" id="ammo-indicator">5</span>
+          </div>
+          <div class="hud-key-chip hidden" id="key-chip" title="Golden Key">
+            <span class="hud-key-icon" aria-hidden="true">🔑</span>
+            <span class="hud-key-value">カギ所持</span>
           </div>
         </div>
 
@@ -147,6 +175,36 @@
 
       <!-- チェックポイント通過トースト -->
       <div id="checkpoint-toast" class="hidden" aria-live="polite">CHECKPOINT!</div>
+
+      <!-- コース3：専用タワー射的ミニゲーム画面UI（1名に1画面） -->
+      <div id="can-game-hud" class="hidden" aria-live="polite">
+        <div class="can-minigame-top">
+          <span class="can-booth-tag" id="can-booth-label">1P 専用ミニゲーム</span>
+          <span class="can-hud-badge" id="can-round-label">🎯 ROUND 1/3（3-2-1タワー）</span>
+          <span class="can-hud-count" id="can-remain-label">台の上：のこり 6 缶</span>
+        </div>
+        <div class="can-minigame-bottom">
+          <div class="can-minigame-hint">🫧 狙ってクリック／タップで発射！缶をすべて台から落とそう！</div>
+          <div class="can-minigame-actions">
+            <button id="can-reset-btn" class="can-reset-btn" type="button" title="このラウンドの缶を並べなおす">
+              🔄 並べなおす
+            </button>
+            <button id="can-exit-btn" class="can-exit-btn" type="button" title="射的を中断してコースに戻る">
+              ↩ コースに戻る
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- コース3：店主くまさん会話プロンプト＆吹き出し -->
+      <div id="bear-talk-bar" class="hidden">
+        <div id="bear-speech-bubble" class="bear-speech-bubble">
+          🐻「いらっしゃい！3つの缶タワーをぜんぶ倒したら、ゴールのカギをあげるよ！」
+        </div>
+        <button id="bear-talk-btn" class="bear-talk-btn" type="button">
+          🐻 くまさんに話しかけて挑戦！(F)
+        </button>
+      </div>
 
       <!-- モバイル用バーチャルパッド（左：3Dアナログスティック、右：JUMP / DIVE） -->
       <div id="touch-controls" class="hidden" aria-label="Touch Controls">

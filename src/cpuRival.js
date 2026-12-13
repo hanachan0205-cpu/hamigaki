@@ -84,6 +84,9 @@ export class CpuRivalController {
     this.zone = 1;
     this.respawnPos = new THREE.Vector3(1.8, world.startSpawn.y, world.startSpawn.z);
     this.standingDisc = null;
+    this.standingDynPlat = null;
+    this.standingSlideRamp = null;
+    this.speedRingCooldown = 0;
     this.isDiving = false;
     this.canDive = false;
     this.bounceAirTimer = 0;
@@ -94,6 +97,9 @@ export class CpuRivalController {
     this.bubbleTrapBaseY = 0;
     this.ammo = 0;
     this.shootCooldown = 0;
+    this.hasKey = false;
+    this.stallChallengeTimer = 0;
+    this.stallShotTimer = 0;
     this.slimed = false;
     this.tumbleX = 0;
     this.tumbleZ = 0;
@@ -125,6 +131,9 @@ export class CpuRivalController {
     this.zone = 1;
     this.respawnPos.set(startX, this.world.startSpawn.y, this.world.startSpawn.z);
     this.standingDisc = null;
+    this.standingDynPlat = null;
+    this.standingSlideRamp = null;
+    this.speedRingCooldown = 0;
     this.isDiving = false;
     this.canDive = false;
     this.bounceAirTimer = 0;
@@ -134,6 +143,9 @@ export class CpuRivalController {
     this.bubbleTrapTimer = 0;
     this.ammo = 0;
     this.shootCooldown = 1.2;
+    this.hasKey = false;
+    this.stallChallengeTimer = 0;
+    this.stallShotTimer = 0;
     this.slimed = false;
     this.tumbleX = 0;
     this.tumbleZ = 0;
@@ -155,6 +167,8 @@ export class CpuRivalController {
     this.rabbit.velocity.set(0, 0, 0);
     this.rabbit.isGrounded = false;
     this.standingDisc = null;
+    this.standingDynPlat = null;
+    this.standingSlideRamp = null;
     this.isDiving = false;
     this.canDive = false;
     this.bounceAirTimer = 0;
@@ -215,6 +229,22 @@ export class CpuRivalController {
         return true;
       }
     }
+    if (this.world.dynamicPlatforms) {
+      for (const plat of this.world.dynamicPlatforms) {
+        if (!plat.active) continue;
+        if (Math.abs(plat.topY - refY) > 2.4) continue;
+        if (plat.shape === 'disc') {
+          if (Math.hypot(x - plat.cx, z - plat.cz) <= plat.radius + r) return true;
+        } else if (
+          x >= plat.cx - plat.halfW - r &&
+          x <= plat.cx + plat.halfW + r &&
+          z >= plat.cz - plat.halfD - r &&
+          z <= plat.cz + plat.halfD + r
+        ) {
+          return true;
+        }
+      }
+    }
     return false;
   }
 
@@ -222,6 +252,8 @@ export class CpuRivalController {
     let bestY = -Infinity;
     let bestDisc = null;
     let bestPad = null;
+    let bestDynPlat = null;
+    let bestSlideRamp = null;
     const r = this.rabbit.radius * 0.75;
 
     for (const box of this.world.boxPlatforms) {
@@ -235,6 +267,8 @@ export class CpuRivalController {
           bestY = box.topY;
           bestDisc = null;
           bestPad = null;
+          bestDynPlat = null;
+          bestSlideRamp = null;
         }
       }
     }
@@ -247,11 +281,33 @@ export class CpuRivalController {
           z <= ramp.cz + ramp.halfD + r
         ) {
           const ry = ramp.getHeightAt(x, z);
-          if (prevY >= ry - 0.85 && currY <= ry + 0.35 && ry > bestY) {
+          const snapUp = ramp.isDashFloor ? 0.95 : 0.4;
+          if (prevY >= ry - 0.95 && currY <= ry + snapUp && ry > bestY) {
             bestY = ry;
             bestDisc = null;
             bestPad = null;
+            bestDynPlat = null;
+            bestSlideRamp = ramp.isSlide ? ramp : null;
           }
+        }
+      }
+    }
+    if (this.world.dynamicPlatforms) {
+      for (const plat of this.world.dynamicPlatforms) {
+        if (!plat.active) continue;
+        const hit =
+          plat.shape === 'disc'
+            ? Math.hypot(x - plat.cx, z - plat.cz) <= plat.radius + r * 0.6
+            : x >= plat.cx - plat.halfW - r &&
+              x <= plat.cx + plat.halfW + r &&
+              z >= plat.cz - plat.halfD - r &&
+              z <= plat.cz + plat.halfD + r;
+        if (hit && prevY >= plat.topY - 0.75 && currY <= plat.topY + 0.35 && plat.topY > bestY) {
+          bestY = plat.topY;
+          bestDisc = null;
+          bestPad = null;
+          bestDynPlat = plat;
+          bestSlideRamp = null;
         }
       }
     }
@@ -261,6 +317,8 @@ export class CpuRivalController {
           bestY = disc.topY;
           bestDisc = disc;
           bestPad = null;
+          bestDynPlat = null;
+          bestSlideRamp = null;
         }
       }
     }
@@ -270,10 +328,18 @@ export class CpuRivalController {
           bestY = pad.y;
           bestDisc = null;
           bestPad = pad;
+          bestDynPlat = null;
+          bestSlideRamp = null;
         }
       }
     }
-    return { supportY: bestY, disc: bestDisc, pad: bestPad };
+    return {
+      supportY: bestY,
+      disc: bestDisc,
+      pad: bestPad,
+      dynPlat: bestDynPlat,
+      slideRamp: bestSlideRamp
+    };
   }
 
   _applyKnockback(vx, vy, vz, hitPoint) {
@@ -304,6 +370,7 @@ export class CpuRivalController {
     if (this.knockbackCooldown > 0) this.knockbackCooldown = Math.max(0, this.knockbackCooldown - dt);
     if (this.bounceAirTimer > 0) this.bounceAirTimer = Math.max(0, this.bounceAirTimer - dt);
     if (this.shootCooldown > 0) this.shootCooldown = Math.max(0, this.shootCooldown - dt);
+    if (this.speedRingCooldown > 0) this.speedRingCooldown = Math.max(0, this.speedRingCooldown - dt);
     if (this.knockbackStunTimer > 0) {
       this.knockbackStunTimer = Math.max(0, this.knockbackStunTimer - dt);
       this.tumbleX += this.tumbleVelX * dt;
@@ -344,7 +411,7 @@ export class CpuRivalController {
       return null;
     }
 
-    // 1. 回転花ディスク上の回転物理継承
+    // 1. 回転花ディスク＆動的リフト・風車パドル上の物理継承
     if (this.rabbit.isGrounded && this.standingDisc) {
       const dAngle = this.standingDisc.omega * dt;
       const rx = pos.x - this.standingDisc.cx;
@@ -355,6 +422,10 @@ export class CpuRivalController {
       pos.z = this.standingDisc.cz - rx * sinA + rz * cosA;
       this._rotDeltaQuat.setFromAxisAngle(UP_AXIS, dAngle);
       this.rabbit.root.quaternion.premultiply(this._rotDeltaQuat);
+    } else if (this.rabbit.isGrounded && this.standingDynPlat && this.standingDynPlat.active) {
+      pos.x += this.standingDynPlat.dx || 0;
+      pos.z += this.standingDynPlat.dz || 0;
+      pos.y = this.standingDynPlat.topY;
     }
 
     // 2. ウェイポイント追従＆自然な蛇行＋ラバーバンド速度調整
@@ -362,11 +433,60 @@ export class CpuRivalController {
     let wp = wps[this.waypointIdx] || wps[wps.length - 1];
     while (
       this.waypointIdx < wps.length - 1 &&
+      !(wp.stallStop && !this.hasKey) &&
       (Math.hypot(pos.x - wp.x, pos.z - wp.z) < (wp.isPad ? 2.4 : 2.9) &&
         Math.abs(pos.y - wp.y) < 3.5)
     ) {
       this.waypointIdx++;
       wp = wps[this.waypointIdx];
+    }
+
+    // コース3：CPUも右側の専用ブース（booths[1]）で実際に自分の缶タワー（3-2-1 → 4-3-2-1 → 5-4-3-2-1）をすべて台から落とす！
+    if (wp.stallStop && !this.hasKey && Math.hypot(pos.x - wp.x, pos.z - wp.z) < 2.6) {
+      vel.x *= Math.exp(-10 * dt);
+      vel.z *= Math.exp(-10 * dt);
+      this.rabbit.rotateTowards(0, -1, dt, 10);
+      if (this.rabbit.launcherRig) this.rabbit.launcherRig.visible = true;
+
+      const cpuCanGame =
+        this.world.festival && this.world.festival.canGames ? this.world.festival.canGames[1] : null;
+      if (cpuCanGame && !cpuCanGame.active && !cpuCanGame.clearedAll) {
+        cpuCanGame.ownerTag = 'cpu';
+        cpuCanGame.spawnRound(1);
+      }
+
+      this.stallChallengeTimer += dt;
+      this.stallShotTimer -= dt;
+      if (this.stallShotTimer <= 0 && hooks.onFireStallBubble) {
+        this.stallShotTimer = 0.85;
+        const muzzle = this.rabbit.getMuzzleWorldPosition();
+        let aimTarget = new THREE.Vector3(6.2, 1.8, -29.6);
+        if (cpuCanGame && cpuCanGame.cans.length > 0) {
+          const remaining = cpuCanGame.cans.filter((c) => !c.fallenOff);
+          if (remaining.length > 0) {
+            remaining.sort((a, b) => a.tier - b.tier);
+            const pick = remaining[Math.min(remaining.length - 1, Math.floor(Math.random() * 2))];
+            aimTarget.set(
+              pick.x + (Math.random() - 0.5) * 0.14,
+              pick.y + 0.02,
+              pick.z
+            );
+          }
+        }
+        const shootDir = aimTarget.sub(muzzle).normalize();
+        hooks.onFireStallBubble(muzzle, shootDir);
+        this.rabbit.triggerRecoil();
+      }
+
+      this.rabbit.updateVisuals(dt, 0, false, true, this.stallShotTimer > 0.6, 0.05, pos.y);
+      if ((cpuCanGame && cpuCanGame.clearedAll) || this.stallChallengeTimer >= 36.0) {
+        this.hasKey = true;
+        if (this.rabbit.launcherRig && this.ammo <= 0) {
+          this.rabbit.launcherRig.visible = false;
+        }
+        this.waypointIdx = Math.min(wps.length - 1, this.waypointIdx + 1);
+      }
+      return null;
     }
 
     const weaveAmp = wp.narrow ? 0.18 : 0.95;
@@ -379,8 +499,12 @@ export class CpuRivalController {
     const dirZ = distToWp > 0.001 ? toZ / distToWp : -1;
 
     // プレイヤーとの進捗差に応じた程よい競り合い速度（7.8〜9.6 m/s）
-    const pProg = this.world.getProgress ? this.world.getProgress(playerPos, hooks.playerZone || 1) : -playerPos.z;
-    const cProg = this.world.getProgress ? this.world.getProgress(pos, this.zone) : -pos.z;
+    const pProg = this.world.getProgress
+      ? this.world.getProgress(playerPos, hooks.playerZone || 1, hooks.playerHasKey)
+      : -playerPos.z;
+    const cProg = this.world.getProgress
+      ? this.world.getProgress(pos, this.zone, this.hasKey)
+      : -pos.z;
     const rubberBand = THREE.MathUtils.clamp((pProg - cProg) * 0.025, -0.9, 1.05);
     const targetSpeed = 8.65 + rubberBand;
 
@@ -393,23 +517,62 @@ export class CpuRivalController {
       vel.z *= Math.exp(-1.1 * dt);
     } else {
       const accel = this.rabbit.isGrounded ? 12.5 : this.bounceAirTimer > 0 ? 6.4 : 7.5;
-      vel.x = THREE.MathUtils.lerp(vel.x, dirX * targetSpeed, 1 - Math.exp(-accel * dt));
-      vel.z = THREE.MathUtils.lerp(vel.z, dirZ * targetSpeed, 1 - Math.exp(-accel * dt));
+      const onDash = this.rabbit.isGrounded && this.standingSlideRamp && this.standingSlideRamp.isDashFloor;
+      const slideMax = onDash
+        ? Math.abs(this.standingSlideRamp.dashSpeedZ || 19.5)
+        : this.rabbit.isGrounded && this.standingSlideRamp
+        ? 13.4
+        : targetSpeed;
+      vel.x = THREE.MathUtils.lerp(vel.x, dirX * slideMax, 1 - Math.exp(-accel * dt));
+      vel.z = THREE.MathUtils.lerp(vel.z, dirZ * slideMax, 1 - Math.exp(-accel * dt));
       this.rabbit.rotateTowards(dirX, dirZ, dt, 12.5);
     }
 
-    // 3. ギャップ手前ジャンプ＆空中ダイブ判断
+    if (this.world.windZones) {
+      for (const wz of this.world.windZones) {
+        if (
+          pos.x >= wz.minX &&
+          pos.x <= wz.maxX &&
+          pos.z >= wz.minZ &&
+          pos.z <= wz.maxZ &&
+          pos.y >= wz.minY &&
+          pos.y <= wz.maxY
+        ) {
+          vel.x += wz.forceX * 1.4 * dt;
+        }
+      }
+    }
+    if (this.speedRingCooldown <= 0 && this.world.speedRings) {
+      for (const sr of this.world.speedRings) {
+        if (Math.hypot(pos.x - sr.x, pos.y + 0.6 - sr.y, pos.z - sr.z) <= sr.radius + 0.7) {
+          vel.z = Math.min(vel.z, sr.boostVz);
+          vel.y = Math.max(vel.y, 2.8);
+          this.speedRingCooldown = 0.45;
+          break;
+        }
+      }
+    }
+
+    // 3. ギャップ手前ジャンプ＆空中ダイブ判断（点滅キノコ消失中は端で待機）
     if (this.knockbackStunTimer <= 0) {
       if (this.rabbit.isGrounded) {
         const probeX = pos.x + dirX * 1.45;
         const probeZ = pos.z + dirZ * 1.45;
         const gapAhead = !this._hasSurfaceAt(probeX, probeZ, pos.y);
-        const needJump = gapAhead || (wp.jumpAt && distToWp < 2.2) || wp.y > pos.y + 0.55;
-        if (needJump) {
-          vel.y = 10.6;
-          this.rabbit.isGrounded = false;
-          this.standingDisc = null;
-          this.canDive = true;
+        const wpSurfaceMissing =
+          this.world.id === 'course6' && wp.jumpAt && !this._hasSurfaceAt(wp.x, wp.z, wp.y);
+        if (gapAhead && wpSurfaceMissing) {
+          vel.x *= 0.2;
+          vel.z *= 0.2;
+        } else {
+          const needJump = gapAhead || (wp.jumpAt && distToWp < 2.2) || wp.y > pos.y + 0.55;
+          if (needJump) {
+            vel.y = 10.6;
+            this.rabbit.isGrounded = false;
+            this.standingDisc = null;
+            this.standingDynPlat = null;
+            this.canDive = true;
+          }
         }
       } else if (this.canDive && !this.isDiving && vel.y < 0.8 && distToWp > 3.6 && distToWp < 12.5) {
         // ギャップやバウンドパッドに届きそうなタイミングでミッドエアダイブ
@@ -431,7 +594,12 @@ export class CpuRivalController {
 
     // 5. 着地＆蔓バネ・バウンドパッド判定
     if (vel.y <= 0.6) {
-      const { supportY, disc, pad } = this._findSupportBelow(pos.x, pos.z, prevY, pos.y);
+      const { supportY, disc, pad, dynPlat, slideRamp } = this._findSupportBelow(
+        pos.x,
+        pos.z,
+        prevY,
+        pos.y
+      );
       if (pad && this.bounceCooldown <= 0) {
         pos.y = pad.y + 0.08;
         vel.y = pad.bounceVy;
@@ -443,6 +611,8 @@ export class CpuRivalController {
         }
         this.rabbit.isGrounded = false;
         this.standingDisc = null;
+        this.standingDynPlat = null;
+        this.standingSlideRamp = null;
         this.isDiving = false;
         this.canDive = true;
         this.bounceAirTimer = 1.45;
@@ -451,6 +621,7 @@ export class CpuRivalController {
         this.particles.spawnBounceRing(new THREE.Vector3(pad.x, pad.y, pad.z), 10);
       } else if (supportY > -Infinity) {
         pos.y = supportY;
+        if (dynPlat && dynPlat.onStep) dynPlat.onStep();
         if (this.isDiving) {
           this.isDiving = false;
           vel.y = 4.2;
@@ -458,20 +629,28 @@ export class CpuRivalController {
           vel.z *= 0.5;
           this.rabbit.isGrounded = false;
           this.standingDisc = null;
+          this.standingDynPlat = null;
+          this.standingSlideRamp = null;
         } else {
           vel.y = 0;
           this.rabbit.isGrounded = true;
           this.standingDisc = disc;
+          this.standingDynPlat = dynPlat;
+          this.standingSlideRamp = slideRamp;
           this.canDive = true;
           this.bounceAirTimer = 0;
         }
       } else {
         this.rabbit.isGrounded = false;
         this.standingDisc = null;
+        this.standingDynPlat = null;
+        this.standingSlideRamp = null;
       }
     } else {
       this.rabbit.isGrounded = false;
       this.standingDisc = null;
+      this.standingDynPlat = null;
+      this.standingSlideRamp = null;
     }
 
     // 6. スイーパーバー＆巨大ドングリ接触ノックバック
@@ -653,7 +832,7 @@ export class CpuRivalController {
 
     // 9. ゴール通過チェック
     const reachedGoal = this.world.isGoalReached
-      ? this.world.isGoalReached(pos)
+      ? this.world.isGoalReached(pos, this.world.festival ? this.hasKey : true)
       : pos.z <= this.world.goal.triggerZ &&
         Math.abs(pos.x - this.world.goal.x) < 7.5 &&
         pos.y >= this.world.goal.y - 1.5;
