@@ -127,7 +127,7 @@ export class RaceBubbleManager {
     );
   }
 
-  fire(origin, direction, owner = 'player', speed = 34) {
+  fire(origin, direction, owner = 'player', speed = 34, options = {}) {
     const mat = this.materials[Math.floor(Math.random() * this.materials.length)];
     const radius = 0.44;
     const mesh = createToonMesh(this.sphereGeo, mat, {
@@ -150,6 +150,7 @@ export class RaceBubbleManager {
       mesh,
       velocity: dir.multiplyScalar(speed),
       owner, // 'player' | 'cpu' | 'remote'
+      minigame: Boolean(options.minigame),
       radius,
       life: 0,
       maxLife: 1.8,
@@ -174,26 +175,28 @@ export class RaceBubbleManager {
 
       p.phase += dt * 11;
       p.mesh.position.addScaledVector(p.velocity, dt);
-      p.mesh.position.y += Math.sin(p.phase) * 0.015;
-      p.velocity.y -= 1.8 * dt;
+      p.mesh.position.y += Math.sin(p.phase) * (p.minigame ? 0.004 : 0.015);
+      p.velocity.y -= (p.minigame ? 0.25 : 1.8) * dt;
 
-      // ターゲットうさぎへの命中判定
+      // ターゲットうさぎへの命中判定（射的ミニゲーム専用弾はうさぎに吸われない）
       let hit = false;
-      for (const t of targets) {
-        if (!t.visible) continue;
-        if (t.id === p.owner) continue;
-        const dx = p.mesh.position.x - t.root.position.x;
-        const dy = p.mesh.position.y - (t.root.position.y + 0.68);
-        const dz = p.mesh.position.z - t.root.position.z;
-        const hitDist = p.radius + (t.radius || 0.65) + 0.55;
-        if (dx * dx + dy * dy + dz * dz <= hitDist * hitDist) {
-          particles.spawnBubblePop(p.mesh.position, 12, 1.25);
-          particles.spawnSparkleBurst(p.mesh.position, 8, 1.0);
-          if (onHit) onHit(t.id, p.owner, p.mesh.position.clone());
-          this.scene.remove(p.mesh);
-          this.projectiles.splice(i, 1);
-          hit = true;
-          break;
+      if (!p.minigame) {
+        for (const t of targets) {
+          if (!t.visible) continue;
+          if (t.id === p.owner) continue;
+          const dx = p.mesh.position.x - t.root.position.x;
+          const dy = p.mesh.position.y - (t.root.position.y + 0.68);
+          const dz = p.mesh.position.z - t.root.position.z;
+          const hitDist = p.radius + (t.radius || 0.65) + 0.55;
+          if (dx * dx + dy * dy + dz * dz <= hitDist * hitDist) {
+            particles.spawnBubblePop(p.mesh.position, 12, 1.25);
+            particles.spawnSparkleBurst(p.mesh.position, 8, 1.0);
+            if (onHit) onHit(t.id, p.owner, p.mesh.position.clone());
+            this.scene.remove(p.mesh);
+            this.projectiles.splice(i, 1);
+            hit = true;
+            break;
+          }
         }
       }
       if (hit) continue;

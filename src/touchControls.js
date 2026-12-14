@@ -23,12 +23,13 @@ export function createTouchControls({
   const fireBtn = document.getElementById('touch-fire-btn');
 
   const stick = { x: 0, y: 0, magnitude: 0 };
-  const MAX_RADIUS = 46;
 
   let enabled = false;
+  let minigameMode = false;
   let stickPointerId = null;
   let stickOriginX = 0;
   let stickOriginY = 0;
+  let stickMaxRadius = 46;
 
   let cameraPointerId = null;
   let camLastX = 0;
@@ -40,10 +41,30 @@ export function createTouchControls({
     stick.y = 0;
     stick.magnitude = 0;
     stickBase.classList.remove('active');
-    stickBase.style.left = '26px';
-    stickBase.style.bottom = '26px';
+    // CSSのデフォルト配置（PC/スマホ各ブレークポイント）へ確実に戻す
+    stickBase.style.left = '';
+    stickBase.style.bottom = '';
     stickBase.style.top = '';
     stickKnob.style.transform = 'translate3d(0, 0, 0)';
+  }
+
+  function resetAll() {
+    resetStick();
+    cameraPointerId = null;
+    jumpBtn.classList.remove('pressed');
+    diveBtn.classList.remove('pressed');
+    if (aimBtn) aimBtn.classList.remove('pressed');
+    if (fireBtn) fireBtn.classList.remove('pressed');
+  }
+
+  function setMinigameMode(active) {
+    minigameMode = Boolean(active);
+    if (minigameMode) {
+      resetAll();
+    } else {
+      resetStick();
+      cameraPointerId = null;
+    }
   }
 
   function setEnabled(next) {
@@ -53,8 +74,7 @@ export function createTouchControls({
     toggleBtn.classList.toggle('active', enabled);
     toggleBtn.setAttribute('aria-pressed', String(enabled));
     if (!enabled) {
-      resetStick();
-      cameraPointerId = null;
+      resetAll();
     }
   }
 
@@ -73,14 +93,14 @@ export function createTouchControls({
     const dx = clientX - stickOriginX;
     const dy = clientY - stickOriginY;
     const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(dist, MAX_RADIUS);
+    const clamped = Math.min(dist, stickMaxRadius);
     const angle = Math.atan2(dy, dx);
 
     const knobX = dist > 0.001 ? Math.cos(angle) * clamped : 0;
     const knobY = dist > 0.001 ? Math.sin(angle) * clamped : 0;
     stickKnob.style.transform = `translate3d(${knobX}px, ${knobY}px, 0)`;
 
-    const norm = clamped / MAX_RADIUS;
+    const norm = stickMaxRadius > 0 ? clamped / stickMaxRadius : 0;
     // デッドゾーン（0.1）で微小ブレを吸収
     if (norm < 0.1) {
       stick.x = 0;
@@ -96,7 +116,10 @@ export function createTouchControls({
   }
 
   stickZone.addEventListener('pointerdown', (e) => {
-    if (!enabled || stickPointerId !== null) return;
+    if (!enabled || minigameMode || stickPointerId !== null) return;
+    const rect = stickZone.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
     e.preventDefault();
     e.stopPropagation();
 
@@ -109,11 +132,18 @@ export function createTouchControls({
       }
     }
 
-    // タッチ位置を中心にベースを移動（ゾーン内に収まるようクランプ）
-    const rect = stickZone.getBoundingClientRect();
-    const baseHalf = 66;
-    const localX = Math.max(baseHalf, Math.min(rect.width - baseHalf, e.clientX - rect.left));
-    const localY = Math.max(baseHalf, Math.min(rect.height - baseHalf, e.clientY - rect.top));
+    // 実際のスティックベースサイズに合わせてゾーン内に安全クランプ
+    const baseSize = stickBase.offsetWidth || 118;
+    const baseHalf = baseSize * 0.5;
+    stickMaxRadius = Math.min(46, Math.max(32, baseHalf * 0.78));
+
+    const minX = Math.min(baseHalf, rect.width * 0.5);
+    const maxX = Math.max(minX, rect.width - baseHalf);
+    const minY = Math.min(baseHalf, rect.height * 0.5);
+    const maxY = Math.max(minY, rect.height - baseHalf);
+
+    const localX = Math.max(minX, Math.min(maxX, e.clientX - rect.left));
+    const localY = Math.max(minY, Math.min(maxY, e.clientY - rect.top));
 
     stickBase.style.left = `${localX - baseHalf}px`;
     stickBase.style.top = `${localY - baseHalf}px`;
@@ -127,6 +157,10 @@ export function createTouchControls({
 
   stickZone.addEventListener('pointermove', (e) => {
     if (e.pointerId !== stickPointerId) return;
+    if (!enabled || minigameMode) {
+      resetStick();
+      return;
+    }
     e.preventDefault();
     updateStickFromPoint(e.clientX, e.clientY);
   });
@@ -137,6 +171,9 @@ export function createTouchControls({
   };
   stickZone.addEventListener('pointerup', endStick);
   stickZone.addEventListener('pointercancel', endStick);
+  // 画面外リリースや要素非表示時でも確実に解除できるよう window でも捕捉
+  window.addEventListener('pointerup', endStick);
+  window.addEventListener('pointercancel', endStick);
 
   // --- 右下：JUMP ＆ DIVE ボタン（独立 pointerId 管理） ---
   function bindActionButton(btn, onPress) {
@@ -186,6 +223,7 @@ export function createTouchControls({
   canvas.addEventListener('pointerdown', (e) => {
     // マウス操作は main.js の既存ハンドラに委譲し、タッチのみ独立マルチタッチ処理
     if (e.pointerType !== 'touch') return;
+    if (minigameMode) return;
     if (cameraPointerId !== null) return;
     e.preventDefault();
     cameraPointerId = e.pointerId;
@@ -195,6 +233,10 @@ export function createTouchControls({
 
   window.addEventListener('pointermove', (e) => {
     if (e.pointerId !== cameraPointerId) return;
+    if (minigameMode) {
+      cameraPointerId = null;
+      return;
+    }
     const dx = e.clientX - camLastX;
     const dy = e.clientY - camLastY;
     camLastX = e.clientX;
@@ -209,18 +251,16 @@ export function createTouchControls({
   window.addEventListener('pointerup', endCamera);
   window.addEventListener('pointercancel', endCamera);
 
-  window.addEventListener('blur', () => {
-    resetStick();
-    cameraPointerId = null;
-    jumpBtn.classList.remove('pressed');
-    diveBtn.classList.remove('pressed');
-  });
+  window.addEventListener('blur', resetAll);
+  window.addEventListener('resize', resetStick);
+  window.addEventListener('orientationchange', resetStick);
 
   return {
     stick,
     isEnabled: () => enabled,
     setEnabled,
+    setMinigameMode,
     setLauncherEquipped,
-    reset: resetStick
+    reset: resetAll
   };
 }

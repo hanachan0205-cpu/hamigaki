@@ -789,8 +789,10 @@ body.touch-active #bottom-right-hud {
   left: 0;
   bottom: 0;
   width: 44vw;
+  min-width: 150px;
   max-width: 260px;
   height: 44vh;
+  min-height: 150px;
   max-height: 250px;
   pointer-events: auto;
   touch-action: none;

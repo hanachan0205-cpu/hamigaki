@@ -151,6 +151,139 @@ const COURSE_BUILDERS = {
   course6: buildCourse6World
 };
 
+// --- カメラ遮蔽回避（スプリングアーム）用コライダーキャッシュ ---
+let cameraColliders = [];
+const camOcclusionRaycaster = new THREE.Raycaster();
+const camRayOrigin = new THREE.Vector3();
+const camRayDir = new THREE.Vector3();
+const camSideVec = new THREE.Vector3();
+const camUpVec = new THREE.Vector3();
+const camWorldUp = new THREE.Vector3(0, 1, 0);
+const camResolvedPos = new THREE.Vector3();
+const camFinalClampedPos = new THREE.Vector3();
+const camTempScale = new THREE.Vector3();
+const CAMERA_WALL_MARGIN = 0.58;
+const CAMERA_MIN_DIST = 1.25;
+const CAMERA_RAY_OFFSETS = [
+  [0, 0],
+  [0.32, 0],
+  [-0.32, 0],
+  [0, 0.28]
+];
+
+function isDescendantOfAny(obj, roots) {
+  let cur = obj;
+  while (cur) {
+    if (roots.includes(cur)) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function isObjectChainVisible(obj) {
+  let cur = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
+function rebuildCameraColliders() {
+  cameraColliders = [];
+  const excludedRoots = [
+    player.root,
+    player.guideRing,
+    rival.root,
+    rival.guideRing,
+    playerKeyVisual,
+    rivalKeyVisual
+  ];
+  scene.updateMatrixWorld(true);
+  scene.traverse((obj) => {
+    if (!obj.isMesh) return;
+    if (obj.name === 'toon-outline') return;
+    if (isDescendantOfAny(obj, excludedRoots)) return;
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    if (!mat) return;
+    // スカイドーム等の背面専用メッシュや薄い半透明装飾は除外
+    if (mat.side === THREE.BackSide) return;
+    if (mat.transparent && mat.opacity < 0.85) return;
+    const geo = obj.geometry;
+    if (!geo) return;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    if (!geo.boundingSphere) return;
+    obj.getWorldScale(camTempScale);
+    const maxScale = Math.max(
+      Math.abs(camTempScale.x),
+      Math.abs(camTempScale.y),
+      Math.abs(camTempScale.z)
+    );
+    const worldRadius = geo.boundingSphere.radius * maxScale;
+    // 極小の装飾（小花や細い飾り等）は除外し、視界を遮る大きなオブジェクトのみ対象にする
+    if (worldRadius < 0.55 || worldRadius > 140) return;
+    cameraColliders.push(obj);
+  });
+}
+
+/**
+ * 注視点 → 希望カメラ位置の間に大きなオブジェクトがある場合、
+ * オブジェクトの外側ぎりぎり（マージン手前）にカメラを引き寄せる
+ */
+function resolveCameraOcclusion(lookTarget, desiredPos, outPos) {
+  outPos.copy(desiredPos);
+  if (cameraColliders.length === 0) return false;
+
+  camRayDir.subVectors(desiredPos, lookTarget);
+  const desiredDist = camRayDir.length();
+  if (desiredDist <= CAMERA_MIN_DIST) return false;
+  camRayDir.divideScalar(desiredDist);
+
+  // カメラの右・上ベクトルを算出して4点オフセットレイを飛ばす
+  camSideVec.crossVectors(camWorldUp, camRayDir);
+  if (camSideVec.lengthSq() < 0.0001) {
+    camSideVec.set(1, 0, 0);
+  } else {
+    camSideVec.normalize();
+  }
+  camUpVec.crossVectors(camRayDir, camSideVec).normalize();
+
+  let closestHitDist = Infinity;
+  const maxCheckDist = desiredDist + CAMERA_WALL_MARGIN;
+
+  for (let i = 0; i < CAMERA_RAY_OFFSETS.length; i++) {
+    const [ox, oy] = CAMERA_RAY_OFFSETS[i];
+    camRayOrigin
+      .copy(lookTarget)
+      .addScaledVector(camSideVec, ox)
+      .addScaledVector(camUpVec, oy);
+    camOcclusionRaycaster.set(camRayOrigin, camRayDir);
+    camOcclusionRaycaster.near = 0.25;
+    camOcclusionRaycaster.far = maxCheckDist;
+
+    const hits = camOcclusionRaycaster.intersectObjects(cameraColliders, false);
+    for (let h = 0; h < hits.length; h++) {
+      const hit = hits[h];
+      if (!isObjectChainVisible(hit.object)) continue;
+      if (hit.distance < closestHitDist) {
+        closestHitDist = hit.distance;
+      }
+      break;
+    }
+  }
+
+  if (closestHitDist < maxCheckDist) {
+    const safeDist = Math.max(CAMERA_MIN_DIST, Math.min(desiredDist, closestHitDist - CAMERA_WALL_MARGIN));
+    if (safeDist < desiredDist - 0.01) {
+      outPos.copy(lookTarget).addScaledVector(camRayDir, safeDist);
+      return true;
+    }
+  }
+  return false;
+}
+
+rebuildCameraColliders();
+
 function loadCourse(courseId) {
   const nextId = COURSE_BUILDERS[courseId] ? courseId : 'course1';
   selectedCourseId = nextId;
@@ -161,6 +294,7 @@ function loadCourse(courseId) {
   world = COURSE_BUILDERS[nextId](scene);
   cpuRival.setWorld(world);
   respawnPos = world.startSpawn.clone();
+  rebuildCameraColliders();
 }
 
 // --- タイトル画面 & オンライン 1v1 レース状態 ---
@@ -214,6 +348,20 @@ const minigameNdc = new THREE.Vector2();
 const minigameTargetPlane = new THREE.Plane();
 const minigamePlaneNormal = new THREE.Vector3(0, 0, 1);
 const minigameHitPoint = new THREE.Vector3();
+const minigameMuzzlePos = new THREE.Vector3();
+const minigameCanMeshes = [];
+
+function getMinigameCameraPose(booth, outPos, outLook) {
+  outPos.copy(booth.minigameCamPos);
+  outLook.copy(booth.minigameCamLook);
+  // スマホ縦画面など幅が狭い画面では水平視野角が狭まるため、カメラを後方へ引いて台全体を収める
+  const aspect = camera.aspect || window.innerWidth / Math.max(1, window.innerHeight);
+  if (aspect < 1.15) {
+    const extraBack = THREE.MathUtils.clamp((1.15 - aspect) * 6.8, 0, 4.4);
+    outPos.z += extraBack;
+    outPos.y += extraBack * 0.14;
+  }
+}
 
 // --- ゲーム状態 ---
 let elapsedTime = 0;
@@ -378,6 +526,11 @@ function exitBearCanChallenge() {
   document.body.classList.remove('in-can-minigame');
   canGameHud.classList.add('hidden');
   resetReticleCenter();
+  if (typeof touchControls !== 'undefined' && touchControls.setMinigameMode) {
+    touchControls.setMinigameMode(false);
+  }
+  camYaw = 0;
+  camPitch = 0.28;
   setAimMode(false);
   updateLauncherHud();
 }
@@ -391,19 +544,34 @@ function startBearCanChallenge() {
 
   isCanChallengeActive = true;
   document.body.classList.add('in-can-minigame');
+  if (typeof touchControls !== 'undefined' && touchControls.setMinigameMode) {
+    touchControls.setMinigameMode(true);
+  }
 
   const resumeRound = canGame.round >= 1 && canGame.round <= 3 ? canGame.round : 1;
   canGame.spawnRound(resumeRound);
   bear.cheerTimer = 1.6;
   bearTalkBar.classList.add('hidden');
 
-  // 自分の専用射的ブース（1Pは左台、2Pゲストは右台）正面へ配置
+  // 自分の専用射的ブース（1Pは左台、2Pゲストは右台）正面へ配置＆ランチャー即構え
   player.root.position.copy(booth.standPos);
   player.velocity.set(0, 0, 0);
   player.isGrounded = true;
+  player.stanceBlend = 1.0;
   camYaw = 0;
   camPitch = 0.04;
   player.root.quaternion.setFromAxisAngle(upAxis, Math.PI);
+  player.root.updateMatrixWorld(true);
+
+  // カメラを専用射的視点へ即座にスナップ（開始直後の1発目から正確に狙えるようにする）
+  const minigameFov = camera.aspect < 1.0 ? BASE_FOV : BASE_FOV - 6;
+  targetFov = minigameFov;
+  camera.fov = minigameFov;
+  camera.updateProjectionMatrix();
+  getMinigameCameraPose(booth, currentCamPos, currentCamLook);
+  camera.position.copy(currentCamPos);
+  camera.lookAt(currentCamLook);
+  camera.updateMatrixWorld(true);
 
   if (canBoothLabel) {
     canBoothLabel.textContent =
@@ -454,29 +622,91 @@ function firePlayerBubble(screenX = null, screenY = null) {
     playerAmmo = Math.max(0, playerAmmo - 1);
   }
 
-  const muzzle = player.getMuzzleWorldPosition();
+  let muzzle = player.getMuzzleWorldPosition();
 
-  if (isCanChallengeActive && screenX !== null && screenY !== null && world.festival) {
-    // 専用ミニゲーム画面：クリック／タップした画面座標の缶へ正確にレイキャスト射撃！
+  if (isCanChallengeActive && world.festival) {
+    // 専用ミニゲーム画面：canvas実表示領域基準で正確にレイキャスト（まず缶直接ヒット→次に台平面）
     const slot = getMyFestivalSlot();
-    minigameNdc.x = (screenX / window.innerWidth) * 2 - 1;
-    minigameNdc.y = -(screenY / window.innerHeight) * 2 + 1;
+    const booth = slot ? slot.booth : null;
+    const rect = canvas.getBoundingClientRect();
+    const cx = screenX !== null ? screenX : rect.left + rect.width * 0.5;
+    const cy = screenY !== null ? screenY : rect.top + rect.height * 0.5;
+
+    minigameNdc.x = ((cx - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    minigameNdc.y = -((cy - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    camera.updateMatrixWorld(true);
     minigameRaycaster.setFromCamera(minigameNdc, camera);
 
-    const tableZ = slot ? slot.booth.tableWorldZ : -29.4;
-    minigameTargetPlane.setFromNormalAndCoplanarPoint(
-      minigamePlaneNormal,
-      new THREE.Vector3(0, 0, tableZ)
-    );
-    if (minigameRaycaster.ray.intersectPlane(minigameTargetPlane, minigameHitPoint)) {
-      aimTargetPoint.copy(minigameHitPoint);
-    } else {
-      aimTargetPoint
-        .copy(minigameRaycaster.ray.origin)
-        .addScaledVector(minigameRaycaster.ray.direction, 12);
+    // 発射口はブース正面の安定位置を使用（姿勢補間やうさぎ旋回による弾道ズレを防止）
+    if (booth) {
+      minigameMuzzlePos.set(
+        booth.standPos.x + 0.2,
+        booth.standPos.y + 1.08,
+        booth.standPos.z - 0.65
+      );
+      muzzle = minigameMuzzlePos;
     }
+
+    let resolvedTarget = false;
+    if (slot && slot.canGame && slot.canGame.cans.length > 0) {
+      minigameCanMeshes.length = 0;
+      for (const c of slot.canGame.cans) {
+        if (!c.fallenOff && c.mesh.visible) {
+          minigameCanMeshes.push(c.mesh);
+        }
+      }
+      if (minigameCanMeshes.length > 0) {
+        const canHits = minigameRaycaster.intersectObjects(minigameCanMeshes, true);
+        for (let hi = 0; hi < canHits.length; hi++) {
+          if (canHits[hi].object && canHits[hi].object.name === 'toon-outline') continue;
+          aimTargetPoint.copy(canHits[hi].point);
+          resolvedTarget = true;
+          break;
+        }
+      }
+    }
+
+    if (!resolvedTarget) {
+      const tableZ = booth ? booth.tableWorldZ : -29.6;
+      minigameTargetPlane.setFromNormalAndCoplanarPoint(
+        minigamePlaneNormal,
+        new THREE.Vector3(0, 0, tableZ)
+      );
+      if (minigameRaycaster.ray.intersectPlane(minigameTargetPlane, minigameHitPoint)) {
+        aimTargetPoint.copy(minigameHitPoint);
+      } else {
+        aimTargetPoint
+          .copy(minigameRaycaster.ray.origin)
+          .addScaledVector(minigameRaycaster.ray.direction, 10);
+      }
+      // 異常な方向へ飛ばないようブース周辺の妥当範囲に安全クランプ
+      if (booth) {
+        aimTargetPoint.x = THREE.MathUtils.clamp(
+          aimTargetPoint.x,
+          booth.tableWorldX - 6.0,
+          booth.tableWorldX + 6.0
+        );
+        aimTargetPoint.y = THREE.MathUtils.clamp(
+          aimTargetPoint.y,
+          booth.tableWorldY - 1.0,
+          booth.tableWorldY + 7.5
+        );
+        aimTargetPoint.z = Math.min(aimTargetPoint.z, muzzle.z - 2.0);
+      }
+    }
+
     aimShootDir.subVectors(aimTargetPoint, muzzle).normalize();
-    player.rotateTowards(aimShootDir.x, aimShootDir.z, 0.25, 30);
+    // 必ず前方（-Z）へ飛ぶよう最終保証し、うさぎの首振り角度も自然な範囲に制限
+    if (aimShootDir.z > -0.25) {
+      aimShootDir.z = -0.85;
+      aimShootDir.normalize();
+    }
+    const aimYawOffset = THREE.MathUtils.clamp(
+      Math.atan2(aimShootDir.x, -aimShootDir.z),
+      -0.45,
+      0.45
+    );
+    player.root.quaternion.setFromAxisAngle(upAxis, Math.PI - aimYawOffset);
   } else {
     // 通常コース：カメラ中央レティクル方向へ高速バブル弾を発射
     camera.getWorldDirection(aimRayDir);
@@ -484,7 +714,9 @@ function firePlayerBubble(screenX = null, screenY = null) {
     aimShootDir.subVectors(aimTargetPoint, muzzle).normalize();
   }
 
-  raceBubbles.fire(muzzle, aimShootDir, 'player', 38);
+  raceBubbles.fire(muzzle, aimShootDir, 'player', isCanChallengeActive ? 40 : 38, {
+    minigame: isCanChallengeActive
+  });
   player.triggerRecoil();
   soundFX.playBubbleShot();
   particles.spawnBubblePop(muzzle, 4, 0.7);
@@ -492,6 +724,7 @@ function firePlayerBubble(screenX = null, screenY = null) {
   if (raceMode === 'multi' && mp.connected) {
     mp.sendEvent({
       t: 'bubbleShot',
+      minigame: isCanChallengeActive,
       ox: muzzle.x,
       oy: muzzle.y,
       oz: muzzle.z,
@@ -508,7 +741,7 @@ function firePlayerBubble(screenX = null, screenY = null) {
 }
 
 function trapPlayerInBubble(duration = 5.0) {
-  if (stageCleared || gameState !== 'playing') return;
+  if (stageCleared || gameState !== 'playing' || isCanChallengeActive) return;
   playerBubbleTrapTimer = duration;
   playerBubbleTrapBaseY = player.root.position.y;
   player.velocity.set(0, 0, 0);
@@ -666,6 +899,9 @@ function resetGame() {
   playerAmmo = 0;
   isCanChallengeActive = false;
   document.body.classList.remove('in-can-minigame');
+  if (typeof touchControls !== 'undefined' && touchControls.setMinigameMode) {
+    touchControls.setMinigameMode(false);
+  }
   resetReticleCenter();
   playerHasKey = false;
   playerDoorUnlocked = false;
@@ -1184,7 +1420,8 @@ const mp = new MultiplayerManager({
         new THREE.Vector3(evt.ox, evt.oy, evt.oz),
         new THREE.Vector3(evt.dx, evt.dy, evt.dz),
         'remote',
-        38
+        evt.minigame ? 40 : 38,
+        { minigame: Boolean(evt.minigame) }
       );
       soundFX.playBubbleShot();
     } else if (evt.t === 'rematch' && mp.connected) {
@@ -1234,12 +1471,14 @@ if (btnSelectCourse6) {
   btnSelectCourse6.addEventListener('click', () => handleCourseChosen('course6'));
 }
 if (bearTalkBtn) {
+  bearTalkBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   bearTalkBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     startBearCanChallenge();
   });
 }
 if (canResetBtn) {
+  canResetBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   canResetBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const slot = getMyFestivalSlot();
@@ -1251,6 +1490,7 @@ if (canResetBtn) {
   });
 }
 if (canExitBtn) {
+  canExitBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   canExitBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     exitBearCanChallenge();
@@ -1377,7 +1617,7 @@ const touchControls = createTouchControls({
   onAimToggle: toggleAimMode,
   onFire: firePlayerBubble,
   onCameraDelta(dx, dy) {
-    if (stageCleared || gameState !== 'playing') return;
+    if (stageCleared || gameState !== 'playing' || isCanChallengeActive) return;
     const sens = isAimMode ? 0.0042 : 0.0055;
     camYaw -= dx * sens;
     camPitch = THREE.MathUtils.clamp(camPitch + dy * sens, -0.32, 0.82);
@@ -1394,8 +1634,10 @@ canvas.addEventListener('contextmenu', (e) => {
 
 canvas.addEventListener('pointerdown', (e) => {
   if (!isCanChallengeActive || stageCleared || gameState !== 'playing') return;
+  if (!e.isPrimary) return;
   if (e.pointerType === 'touch' || e.button === 0) {
     e.preventDefault();
+    e.stopPropagation();
     reticleEl.style.left = `${e.clientX}px`;
     reticleEl.style.top = `${e.clientY}px`;
     firePlayerBubble(e.clientX, e.clientY);
@@ -2418,7 +2660,7 @@ function animate() {
 
   // 11. ダイナミック三人称カメラ（専用ミニゲーム画面／TPS照準／通常オービット）
   if (isCanChallengeActive && !stageCleared && gameState === 'playing') {
-    targetFov = BASE_FOV - 6;
+    targetFov = camera.aspect < 1.0 ? BASE_FOV : BASE_FOV - 6;
   } else if (isAimMode && !stageCleared && gameState === 'playing') {
     targetFov = BASE_FOV - 8;
   } else if (bounceAirTimer <= 0.25) {
@@ -2475,8 +2717,7 @@ function animate() {
     } else if (isCanChallengeActive && world.festival) {
       // ★ 専用タワー射的ミニゲーム画面カメラ（自分の1台だけを正面クローズアップ！）
       const slot = getMyFestivalSlot();
-      targetCamPos.copy(slot.booth.minigameCamPos);
-      targetCamLook.copy(slot.booth.minigameCamLook);
+      getMinigameCameraPose(slot.booth, targetCamPos, targetCamLook);
     } else if (isAimMode) {
       // TPS肩越し照準カメラ（うさぎの右肩後方から中央レティクル方向を覗く）
       const aimDist = 4.15;
@@ -2521,9 +2762,23 @@ function animate() {
       );
     }
 
-    const camLerp = 1 - Math.exp(-9.5 * dt);
+    let camOccluded = false;
+    if (!stageCleared && !isCanChallengeActive) {
+      camOccluded = resolveCameraOcclusion(targetCamLook, targetCamPos, camResolvedPos);
+      targetCamPos.copy(camResolvedPos);
+    }
+
+    const camLerp = camOccluded ? Math.max(1 - Math.exp(-26 * dt), 0.72) : 1 - Math.exp(-9.5 * dt);
     currentCamPos.lerp(targetCamPos, camLerp);
-    currentCamLook.lerp(targetCamLook, camLerp);
+    currentCamLook.lerp(targetCamLook, 1 - Math.exp(-11.0 * dt));
+
+    // 最終安全クランプ：補間途中のカメラも大きなオブジェクト内部へ侵入させない
+    if (!stageCleared && !isCanChallengeActive) {
+      if (resolveCameraOcclusion(currentCamLook, currentCamPos, camFinalClampedPos)) {
+        currentCamPos.copy(camFinalClampedPos);
+      }
+    }
+
     camera.position.copy(currentCamPos);
     if (cameraShakeTimer > 0) {
       const intensity = (cameraShakeTimer / 0.34) * 0.42;
