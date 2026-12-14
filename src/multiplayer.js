@@ -16,6 +16,7 @@ export class MultiplayerManager {
     this.role = null; // 'host' | 'guest' | null
     this.roomCode = '';
     this.courseId = 'course1';
+    this.allCourses = false;
     this.connected = false;
     this.lastSendAt = 0;
     this.connectTimer = null;
@@ -68,7 +69,7 @@ export class MultiplayerManager {
     }
   }
 
-  hostRoom(rawCode, courseId = 'course1') {
+  hostRoom(rawCode, courseId = 'course1', allCourses = false) {
     const code = MultiplayerManager.sanitizeCode(rawCode);
     if (!code) {
       this._emitStatus('error', 'あいことばを入力してね！');
@@ -79,6 +80,7 @@ export class MultiplayerManager {
     this.role = 'host';
     this.roomCode = code;
     this.courseId = courseId || 'course1';
+    this.allCourses = Boolean(allCourses);
     this._emitStatus('connecting', '通信の準備中...');
 
     const peer = new Peer(PEER_PREFIX + code);
@@ -173,6 +175,8 @@ export class MultiplayerManager {
         const startPayload = {
           t: 'start',
           courseId: this.courseId || 'course1',
+          allCourses: Boolean(this.allCourses),
+          courseIndex: 0,
           startAt: Date.now() + 3200,
           delayMs: 3200
         };

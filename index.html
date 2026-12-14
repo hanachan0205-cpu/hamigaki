@@ -36,6 +36,16 @@
         <div class="course-select-card">
           <div id="course-select-mode-badge" class="course-mode-badge">シングルプレイ</div>
           <h2 class="course-select-title">コースをえらんでね！</h2>
+          <button id="btn-select-all-courses" class="course-card course-card-all" type="button">
+            <span class="course-all-left">
+              <span class="course-card-tag course-card-tag-all">ALL COURSES (1 → 6)</span>
+              <span class="course-card-icon course-all-icon" aria-hidden="true">🏆🌈</span>
+            </span>
+            <span class="course-all-body">
+              <span class="course-card-name">全コース順番にチャレンジ！</span>
+              <span class="course-card-desc">コース1〜6を順番にすべてクリアしよう！（全6コース）</span>
+            </span>
+          </button>
           <div class="course-cards-grid">
             <button id="btn-select-course1" class="course-card course-card-1" type="button">
               <span class="course-card-tag">COURSE 1</span>
@@ -107,6 +117,9 @@
           <div class="hud-timer-chip">
             <span class="hud-chip-label">TIME</span>
             <span class="hud-timer-value" id="stage-timer">00:00.00</span>
+          </div>
+          <div class="hud-course-progress-chip hidden" id="course-progress-chip">
+            <span class="hud-course-progress-value" id="course-progress-indicator">COURSE 1/6</span>
           </div>
           <div class="hud-zone-chip">
             <span class="hud-zone-value" id="zone-indicator">Zone 1/4</span>
@@ -323,6 +336,9 @@
           <h1 id="clear-logo" class="clear-logo">STAGE CLEAR!</h1>
           <p class="clear-desc" id="clear-time-text">TIME 00:00.00</p>
           <div class="clear-btn-row">
+            <button id="next-course-btn" class="toon-button toon-button-next hidden" type="button">
+              次のコースへ！
+            </button>
             <button id="rematch-btn" class="toon-button hidden" type="button">
               もういちど対戦
             </button>

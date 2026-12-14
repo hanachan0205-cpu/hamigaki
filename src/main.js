@@ -24,6 +24,7 @@ const btnCpuCourse = document.getElementById('btn-cpu-course');
 const btnVsCourse = document.getElementById('btn-vs-course');
 const courseSelectOverlay = document.getElementById('course-select-overlay');
 const courseSelectModeBadge = document.getElementById('course-select-mode-badge');
+const btnSelectAllCourses = document.getElementById('btn-select-all-courses');
 const btnSelectCourse1 = document.getElementById('btn-select-course1');
 const btnSelectCourse2 = document.getElementById('btn-select-course2');
 const btnSelectCourse3 = document.getElementById('btn-select-course3');
@@ -33,6 +34,8 @@ const btnSelectCourse6 = document.getElementById('btn-select-course6');
 const btnCourseBackTitle = document.getElementById('btn-course-back-title');
 const titleBackBtn = document.getElementById('title-back-btn');
 const timerEl = document.getElementById('stage-timer');
+const courseProgressChip = document.getElementById('course-progress-chip');
+const courseProgressEl = document.getElementById('course-progress-indicator');
 const zoneEl = document.getElementById('zone-indicator');
 const rankChip = document.getElementById('rank-chip');
 const rankEl = document.getElementById('rank-indicator');
@@ -69,6 +72,7 @@ const clearOverlay = document.getElementById('clear-overlay');
 const clearSubBadge = document.getElementById('clear-sub-badge');
 const clearLogo = document.getElementById('clear-logo');
 const clearTimeText = document.getElementById('clear-time-text');
+const nextCourseBtn = document.getElementById('next-course-btn');
 const rematchBtn = document.getElementById('rematch-btn');
 const replayBtn = document.getElementById('replay-btn');
 
@@ -96,8 +100,16 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 
 // --- ワールド・キャラクター・パーティクル構築 ---
+const ALL_COURSES_ORDER = ['course1', 'course2', 'course3', 'course4', 'course5', 'course6'];
 let selectedCourseId = 'course1';
 let pendingMode = 'solo'; // 'solo' | 'cpu' | 'multi'
+let mpModalReturnTarget = 'playing'; // 'course-select' | 'playing' | 'title'
+let isAllCoursesMode = false;
+let allCoursesIndex = 0;
+let allCoursesTotalTime = 0;
+let allCoursesPlayerWins = 0;
+let allCoursesRivalWins = 0;
+let lastClearedCourseAddedTime = 0;
 let world = buildForestWorld(scene);
 const player = new RabbitPlayer(scene);
 // 既存の4足うさぎ本体＆アニメーションをそのまま再利用し、ランチャーのみ非表示化
@@ -268,6 +280,32 @@ function showToast(text) {
 function updateHud() {
   timerEl.textContent = formatTime(courseTime);
   zoneEl.textContent = `Zone ${currentZone}/4`;
+}
+
+function updateCourseProgressHud() {
+  if (!courseProgressChip || !courseProgressEl) return;
+  if (!isAllCoursesMode) {
+    courseProgressChip.classList.add('hidden');
+    return;
+  }
+  const num = Math.min(ALL_COURSES_ORDER.length, allCoursesIndex + 1);
+  const total = ALL_COURSES_ORDER.length;
+  if (raceMode === 'cpu' || raceMode === 'multi') {
+    courseProgressEl.textContent = `COURSE ${num}/${total} (${allCoursesPlayerWins}-${allCoursesRivalWins})`;
+  } else {
+    courseProgressEl.textContent = `COURSE ${num}/${total}`;
+  }
+  courseProgressChip.classList.remove('hidden');
+}
+
+function resetAllCoursesState(enabled = false) {
+  isAllCoursesMode = Boolean(enabled);
+  allCoursesIndex = 0;
+  allCoursesTotalTime = 0;
+  allCoursesPlayerWins = 0;
+  allCoursesRivalWins = 0;
+  lastClearedCourseAddedTime = 0;
+  updateCourseProgressHud();
 }
 
 function hasLauncherAvailable() {
@@ -601,6 +639,10 @@ function respawnAtCheckpoint() {
 }
 
 function resetGame() {
+  if (isAllCoursesMode && stageCleared && lastClearedCourseAddedTime > 0) {
+    allCoursesTotalTime = Math.max(0, allCoursesTotalTime - lastClearedCourseAddedTime);
+  }
+  lastClearedCourseAddedTime = 0;
   stageCleared = false;
   courseTime = 0;
   currentZone = 1;
@@ -667,7 +709,96 @@ function triggerStageClear(outcome = 'solo', rivalFinishTime = null) {
     5.0
   );
 
-  if (outcome === 'win' || outcome === 'slimed-win') {
+  if (nextCourseBtn) nextCourseBtn.classList.add('hidden');
+  rematchBtn.classList.add('hidden');
+  rematchBtn.textContent = 'もういちど対戦';
+
+  if (isAllCoursesMode) {
+    const courseNum = allCoursesIndex + 1;
+    const totalCourses = ALL_COURSES_ORDER.length;
+    const isLastCourse = allCoursesIndex >= totalCourses - 1;
+
+    if (outcome === 'solo') {
+      allCoursesTotalTime += courseTime;
+      lastClearedCourseAddedTime = courseTime;
+      if (!isLastCourse) {
+        clearSubBadge.textContent = `COURSE ${courseNum}/${totalCourses} CLEAR!`;
+        clearLogo.textContent = 'STAGE CLEAR!';
+        clearTimeText.textContent = `CLEAR TIME  ${formatTime(courseTime)}（合計 ${formatTime(allCoursesTotalTime)}）`;
+        if (nextCourseBtn) {
+          nextCourseBtn.textContent = `次のコースへ！（コース${courseNum + 1}）`;
+          nextCourseBtn.classList.remove('hidden');
+        }
+        replayBtn.textContent = 'タイトルへ戻る';
+      } else {
+        clearSubBadge.textContent = `ALL ${totalCourses} COURSES CLEAR! 🏆`;
+        clearLogo.textContent = 'GRAND CLEAR!';
+        clearTimeText.textContent = `TOTAL TIME  ${formatTime(allCoursesTotalTime)}（コース${totalCourses}: ${formatTime(courseTime)}）`;
+        rematchBtn.textContent = 'もういちど全コースあそぶ';
+        rematchBtn.classList.remove('hidden');
+        replayBtn.textContent = 'タイトルへ戻る';
+      }
+    } else if (outcome === 'slimed') {
+      clearSubBadge.textContent = `COURSE ${courseNum}/${totalCourses} - SLIMED!`;
+      clearLogo.textContent = 'SLIMED! TRY AGAIN';
+      clearTimeText.textContent = `到達ゾーン  Zone ${currentZone}/4`;
+      replayBtn.textContent = 'もういちどあそぶ (R)';
+    } else {
+      const didWin = outcome === 'win' || outcome === 'slimed-win';
+      if (didWin) {
+        allCoursesPlayerWins += 1;
+      } else {
+        allCoursesRivalWins += 1;
+      }
+      updateCourseProgressHud();
+      const scoreText = `${allCoursesPlayerWins}勝 - ${allCoursesRivalWins}敗`;
+      const who = raceMode === 'cpu' ? 'CPU' : 'お友達';
+
+      if (!isLastCourse) {
+        clearSubBadge.textContent = `COURSE ${courseNum}/${totalCourses}  【${scoreText}】`;
+        if (didWin) {
+          clearLogo.textContent = 'YOU WIN!（しょうり！）';
+          clearTimeText.textContent =
+            outcome === 'slimed-win'
+              ? 'ライバルがスライムに飲まれた！'
+              : `クリアタイム  ${formatTime(courseTime)}`;
+        } else {
+          clearLogo.textContent =
+            outcome === 'slimed-lose' ? 'SLIMED!（だつらく…）' : 'YOU LOSE...（ざんねん！）';
+          clearTimeText.textContent =
+            outcome === 'slimed-lose'
+              ? 'スライムに飲まれてしまった！'
+              : rivalFinishTime != null
+              ? `${who}のタイム  ${formatTime(rivalFinishTime)}`
+              : `${who}が先にゴールしました！`;
+        }
+        if (nextCourseBtn) {
+          nextCourseBtn.textContent = `次のコースへ！（コース${courseNum + 1}）`;
+          nextCourseBtn.classList.remove('hidden');
+        }
+        replayBtn.textContent = 'タイトルへ戻る';
+      } else {
+        clearSubBadge.textContent = `全${totalCourses}コース終了！ 最終結果 ${scoreText}`;
+        if (allCoursesPlayerWins > allCoursesRivalWins) {
+          clearLogo.textContent = 'GRAND CHAMPION! 🏆';
+        } else if (allCoursesPlayerWins < allCoursesRivalWins) {
+          clearLogo.textContent = 'YOU LOSE...';
+        } else {
+          clearLogo.textContent = 'DRAW!（ひきわけ）';
+        }
+        clearTimeText.textContent = didWin
+          ? outcome === 'slimed-win'
+            ? `最終戦勝利！（${scoreText}）`
+            : `最終戦タイム ${formatTime(courseTime)}（${scoreText}）`
+          : outcome === 'slimed-lose'
+          ? `最終戦はスライムに飲まれた！（${scoreText}）`
+          : `${who}が最終戦を先着！（${scoreText}）`;
+        rematchBtn.textContent = 'もういちど全コース対戦';
+        rematchBtn.classList.remove('hidden');
+        replayBtn.textContent = 'タイトルへ戻る';
+      }
+    }
+  } else if (outcome === 'win' || outcome === 'slimed-win') {
     clearSubBadge.textContent = outcome === 'slimed-win' ? 'RIVAL SLIMED!' : '1位！';
     clearLogo.textContent = 'YOU WIN!（しょうり！）';
     clearTimeText.textContent =
@@ -693,13 +824,11 @@ function triggerStageClear(outcome = 'solo', rivalFinishTime = null) {
     clearSubBadge.textContent = 'SLIMED!';
     clearLogo.textContent = 'SLIMED! TRY AGAIN';
     clearTimeText.textContent = `到達ゾーン  Zone ${currentZone}/4`;
-    rematchBtn.classList.add('hidden');
     replayBtn.textContent = 'もういちどあそぶ (R)';
   } else {
     clearSubBadge.textContent = 'QUALIFIED!';
     clearLogo.textContent = 'STAGE CLEAR!';
     clearTimeText.textContent = `CLEAR TIME  ${formatTime(courseTime)}`;
-    rematchBtn.classList.add('hidden');
     replayBtn.textContent = 'もういちどあそぶ (R)';
   }
   setAimMode(false);
@@ -717,11 +846,13 @@ function enterTitleScreen() {
   mp.disconnect(true);
   raceMode = 'solo';
   gameState = 'title';
+  resetAllCoursesState(false);
   rival.root.visible = false;
   rankChip.classList.add('hidden');
   mpOpenBtn.classList.remove('connected');
   mpModal.classList.add('hidden');
   courseSelectOverlay.classList.add('hidden');
+  if (nextCourseBtn) nextCourseBtn.classList.add('hidden');
   rematchBtn.classList.add('hidden');
   clearOverlay.classList.add('hidden');
   countdownOverlay.classList.add('hidden');
@@ -758,16 +889,103 @@ function openCourseSelect(mode) {
   courseSelectOverlay.classList.remove('hidden');
 }
 
+function closeMpModal() {
+  mpModal.classList.add('hidden');
+  if (!mp.connected && mp.peer) {
+    mp.disconnect(true);
+    setMpStatus('idle', 'あいことばを決めてスタートしよう！');
+  }
+  if (gameState === 'title') {
+    if (mpModalReturnTarget === 'course-select') {
+      courseSelectOverlay.classList.remove('hidden');
+    } else {
+      titleOverlay.classList.remove('hidden');
+    }
+  }
+}
+
 function handleCourseChosen(courseId) {
-  selectedCourseId = courseId;
+  if (courseId === 'all') {
+    resetAllCoursesState(true);
+    selectedCourseId = ALL_COURSES_ORDER[0];
+  } else {
+    resetAllCoursesState(false);
+    selectedCourseId = courseId;
+  }
   courseSelectOverlay.classList.add('hidden');
   if (pendingMode === 'solo') {
-    startSoloSwoop(courseId);
+    startSoloSwoop(selectedCourseId);
   } else if (pendingMode === 'cpu') {
-    startCpuBattle(courseId);
+    startCpuBattle(selectedCourseId);
   } else {
     // お友達とバトル：PeerJS ルームモーダルを開く（ホスト作成時に courseId を送信）
+    mpModalReturnTarget = 'course-select';
     mpModal.classList.remove('hidden');
+  }
+}
+
+function startSoloCourseTransition(courseId = selectedCourseId, toastMsg = '') {
+  soundFX.unlockBgm();
+  clearOverlay.classList.add('hidden');
+  courseSelectOverlay.classList.add('hidden');
+  mpModal.classList.add('hidden');
+  fadeCurtain.classList.add('visible');
+
+  setTimeout(() => {
+    loadCourse(courseId);
+    raceMode = 'solo';
+    gameState = 'playing';
+    titleOverlay.classList.add('hidden');
+    document.body.classList.remove('on-title');
+    rival.root.visible = false;
+    rankChip.classList.add('hidden');
+    resetGame();
+    updateCourseProgressHud();
+
+    const orbitDist = 8.8;
+    const cosP = Math.cos(camPitch);
+    const sinP = Math.sin(camPitch);
+    currentCamPos.set(
+      respawnPos.x,
+      respawnPos.y + 2.1 + sinP * orbitDist,
+      respawnPos.z + orbitDist * cosP
+    );
+    currentCamLook.set(respawnPos.x, respawnPos.y + 1.35, respawnPos.z);
+    camera.position.copy(currentCamPos);
+    camera.lookAt(currentCamLook);
+
+    fadeCurtain.classList.remove('visible');
+    if (toastMsg) {
+      showToast(toastMsg);
+    }
+  }, 360);
+}
+
+function advanceToNextAllCourse() {
+  if (!isAllCoursesMode) return;
+  if (allCoursesIndex + 1 >= ALL_COURSES_ORDER.length) return;
+  clearOverlay.classList.add('hidden');
+  if (nextCourseBtn) nextCourseBtn.classList.add('hidden');
+  allCoursesIndex += 1;
+  const nextCourseId = ALL_COURSES_ORDER[allCoursesIndex];
+  selectedCourseId = nextCourseId;
+
+  if (raceMode === 'solo') {
+    startSoloCourseTransition(
+      nextCourseId,
+      `🏁 COURSE ${allCoursesIndex + 1}/${ALL_COURSES_ORDER.length} スタート！`
+    );
+  } else if (raceMode === 'cpu') {
+    startCpuBattle(nextCourseId);
+  } else if (raceMode === 'multi' && mp.connected) {
+    mp.sendEvent({
+      t: 'nextCourse',
+      courseIndex: allCoursesIndex,
+      courseId: nextCourseId
+    });
+    startMultiplayerCountdown(3200, nextCourseId);
+  } else {
+    enterTitleScreen();
   }
 }
 
@@ -782,6 +1000,7 @@ function startSoloSwoop(courseId = selectedCourseId) {
   player.isGrounded = true;
 
   raceMode = 'solo';
+  updateCourseProgressHud();
   stageCleared = false;
   courseTime = 0;
   currentZone = 1;
@@ -825,6 +1044,7 @@ function startCpuBattle(courseId = selectedCourseId) {
     loadCourse(courseId);
     raceMode = 'cpu';
     gameState = 'playing';
+    updateCourseProgressHud();
     titleOverlay.classList.add('hidden');
     document.body.classList.remove('on-title');
     rankChip.classList.remove('hidden');
@@ -870,6 +1090,7 @@ function startMultiplayerCountdown(delayMs = 3200, courseId = selectedCourseId) 
     loadCourse(courseId);
     raceMode = 'multi';
     gameState = 'playing';
+    updateCourseProgressHud();
     titleOverlay.classList.add('hidden');
     document.body.classList.remove('on-title');
     rankChip.classList.remove('hidden');
@@ -939,8 +1160,19 @@ const mp = new MultiplayerManager({
   },
   onEvent(evt) {
     if (evt.t === 'start') {
+      if (evt.allCourses) {
+        resetAllCoursesState(true);
+        allCoursesIndex = Math.min(ALL_COURSES_ORDER.length - 1, Math.max(0, evt.courseIndex || 0));
+      } else {
+        resetAllCoursesState(false);
+      }
       const targetCourse = evt.courseId || selectedCourseId || 'course1';
       startMultiplayerCountdown(evt.delayMs || 3200, targetCourse);
+    } else if (evt.t === 'nextCourse' && mp.connected) {
+      isAllCoursesMode = true;
+      allCoursesIndex = Math.min(ALL_COURSES_ORDER.length - 1, Math.max(0, evt.courseIndex || 0));
+      const targetCourse = evt.courseId || ALL_COURSES_ORDER[allCoursesIndex];
+      startMultiplayerCountdown(3200, targetCourse);
     } else if (evt.t === 'goal' && raceMode === 'multi' && !stageCleared) {
       triggerStageClear('lose', evt.finishTime);
     } else if (evt.t === 'slimed' && raceMode === 'multi' && !stageCleared) {
@@ -956,6 +1188,10 @@ const mp = new MultiplayerManager({
       );
       soundFX.playBubbleShot();
     } else if (evt.t === 'rematch' && mp.connected) {
+      if (evt.allCourses) {
+        resetAllCoursesState(true);
+        allCoursesIndex = Math.min(ALL_COURSES_ORDER.length - 1, Math.max(0, evt.courseIndex || 0));
+      }
       startMultiplayerCountdown(3200, evt.courseId || selectedCourseId);
     }
   },
@@ -963,6 +1199,7 @@ const mp = new MultiplayerManager({
     rival.root.visible = false;
     rankChip.classList.add('hidden');
     mpOpenBtn.classList.remove('connected');
+    if (nextCourseBtn) nextCourseBtn.classList.add('hidden');
     rematchBtn.classList.add('hidden');
     showToast('お友達との通信が切れました');
   }
@@ -979,6 +1216,9 @@ function setLobbyTab(tab) {
 btnSoloCourse.addEventListener('click', () => openCourseSelect('solo'));
 btnCpuCourse.addEventListener('click', () => openCourseSelect('cpu'));
 btnVsCourse.addEventListener('click', () => openCourseSelect('multi'));
+if (btnSelectAllCourses) {
+  btnSelectAllCourses.addEventListener('click', () => handleCourseChosen('all'));
+}
 btnSelectCourse1.addEventListener('click', () => handleCourseChosen('course1'));
 btnSelectCourse2.addEventListener('click', () => handleCourseChosen('course2'));
 if (btnSelectCourse3) {
@@ -1024,9 +1264,10 @@ titleBackBtn.addEventListener('click', enterTitleScreen);
 
 mpOpenBtn.addEventListener('click', (e) => {
   e.stopPropagation();
+  mpModalReturnTarget = gameState === 'title' ? 'title' : 'playing';
   mpModal.classList.remove('hidden');
 });
-mpCloseBtn.addEventListener('click', () => mpModal.classList.add('hidden'));
+mpCloseBtn.addEventListener('click', closeMpModal);
 mpTabHost.addEventListener('click', () => setLobbyTab('host'));
 mpTabJoin.addEventListener('click', () => setLobbyTab('join'));
 mpRandomBtn.addEventListener('click', () => {
@@ -1038,7 +1279,7 @@ mpSubmitBtn.addEventListener('click', () => {
     if (!mpCodeInput.value.trim()) {
       mpCodeInput.value = MultiplayerManager.generateRandomCode();
     }
-    mp.hostRoom(mpCodeInput.value, selectedCourseId);
+    mp.hostRoom(mpCodeInput.value, selectedCourseId, isAllCoursesMode);
   } else {
     mp.joinRoom(mpCodeInput.value);
   }
@@ -1054,7 +1295,27 @@ mpCopyBtn.addEventListener('click', () => {
   }, 1500);
 });
 mpSoloBtn.addEventListener('click', enterTitleScreen);
+if (nextCourseBtn) {
+  nextCourseBtn.addEventListener('click', advanceToNextAllCourse);
+}
 rematchBtn.addEventListener('click', () => {
+  clearOverlay.classList.add('hidden');
+  rematchBtn.classList.add('hidden');
+  if (isAllCoursesMode) {
+    resetAllCoursesState(true);
+    selectedCourseId = ALL_COURSES_ORDER[0];
+    if (raceMode === 'solo') {
+      startSoloCourseTransition(selectedCourseId, '🏁 全コースチャレンジ 再スタート！');
+    } else if (raceMode === 'cpu') {
+      startCpuBattle(selectedCourseId);
+    } else if (mp.connected) {
+      mp.sendEvent({ t: 'rematch', courseId: selectedCourseId, allCourses: true, courseIndex: 0 });
+      startMultiplayerCountdown(3200, selectedCourseId);
+    } else {
+      enterTitleScreen();
+    }
+    return;
+  }
   if (raceMode === 'cpu') {
     startCpuBattle(selectedCourseId);
   } else if (mp.connected) {
@@ -1067,6 +1328,10 @@ rematchBtn.addEventListener('click', () => {
 
 // --- 入力イベント ---
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !mpModal.classList.contains('hidden')) {
+    closeMpModal();
+    return;
+  }
   if (document.activeElement === mpCodeInput) return;
 
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
@@ -1228,6 +1493,8 @@ restartBtn.addEventListener('click', () => {
 });
 replayBtn.addEventListener('click', () => {
   if (raceMode !== 'solo') {
+    enterTitleScreen();
+  } else if (isAllCoursesMode && stageCleared && replayBtn.textContent === 'タイトルへ戻る') {
     enterTitleScreen();
   } else {
     resetGame();

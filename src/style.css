@@ -165,6 +165,32 @@ body,
   background: var(--yellow);
 }
 
+.hud-course-progress-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 3.5px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+  background: linear-gradient(180deg, #ff99d6 0%, #ff5ca8 100%);
+}
+
+.hud-course-progress-chip.hidden {
+  display: none;
+}
+
+.hud-course-progress-value {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--ink);
+  white-space: nowrap;
+}
+
 .hud-chip-label {
   font-family: var(--font-display);
   font-size: 13px;
@@ -655,6 +681,10 @@ body,
 .toon-button:active {
   transform: translateY(4px);
   box-shadow: 0 2px 0 var(--ink);
+}
+
+.toon-button-next {
+  background: linear-gradient(180deg, #ffe966 0%, #ff9f2e 100%);
 }
 
 @keyframes popIn {
@@ -1432,6 +1462,39 @@ body.on-title #touch-controls {
   gap: 14px;
 }
 
+.course-card-all {
+  width: 100%;
+  flex-direction: row;
+  justify-content: center;
+  gap: 16px;
+  padding: 13px 20px;
+  background: linear-gradient(90deg, #ff7eb8 0%, #ffe055 34%, #82f55c 68%, #4fd6ff 100%);
+}
+
+.course-all-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.course-all-icon {
+  font-size: 34px;
+}
+
+.course-all-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+}
+
+.course-card-tag-all {
+  background: #ffffff;
+  color: var(--ink);
+}
+
 .course-card {
   position: relative;
   display: flex;
@@ -1671,6 +1734,15 @@ body.on-title #touch-controls {
 @media (max-width: 560px) {
   .course-cards-grid {
     grid-template-columns: 1fr;
+  }
+  .course-card-all {
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 14px;
+  }
+  .course-all-body {
+    align-items: center;
+    text-align: center;
   }
   .course-select-card {
     padding: 18px 14px 16px;
