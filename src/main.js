@@ -6,6 +6,7 @@ import { buildCourse3World, createGoldenKeyMesh } from './course3.js';
 import { buildCourse4World } from './course4.js';
 import { buildCourse5World } from './course5.js';
 import { buildCourse6World } from './course6.js';
+import { buildCourse7World } from './course7.js';
 import { RabbitPlayer } from './rabbit.js';
 import { ParticleSystem } from './particles.js';
 import { soundFX } from './audio.js';
@@ -31,6 +32,7 @@ const btnSelectCourse3 = document.getElementById('btn-select-course3');
 const btnSelectCourse4 = document.getElementById('btn-select-course4');
 const btnSelectCourse5 = document.getElementById('btn-select-course5');
 const btnSelectCourse6 = document.getElementById('btn-select-course6');
+const btnSelectCourse7 = document.getElementById('btn-select-course7');
 const btnCourseBackTitle = document.getElementById('btn-course-back-title');
 const titleBackBtn = document.getElementById('title-back-btn');
 const timerEl = document.getElementById('stage-timer');
@@ -100,7 +102,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 
 // --- ワールド・キャラクター・パーティクル構築 ---
-const ALL_COURSES_ORDER = ['course1', 'course2', 'course3', 'course4', 'course5', 'course6'];
+const ALL_COURSES_ORDER = ['course1', 'course2', 'course3', 'course4', 'course5', 'course6', 'course7'];
 let selectedCourseId = 'course1';
 let pendingMode = 'solo'; // 'solo' | 'cpu' | 'multi'
 let mpModalReturnTarget = 'playing'; // 'course-select' | 'playing' | 'title'
@@ -148,7 +150,8 @@ const COURSE_BUILDERS = {
   course3: buildCourse3World,
   course4: buildCourse4World,
   course5: buildCourse5World,
-  course6: buildCourse6World
+  course6: buildCourse6World,
+  course7: buildCourse7World
 };
 
 // --- カメラ遮蔽回避（スプリングアーム）用コライダーキャッシュ ---
@@ -189,6 +192,15 @@ function isObjectChainVisible(obj) {
   return true;
 }
 
+function isCameraIgnored(obj) {
+  let cur = obj;
+  while (cur) {
+    if (cur.userData && cur.userData.ignoreCameraCollision) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
 function rebuildCameraColliders() {
   cameraColliders = [];
   const excludedRoots = [
@@ -203,6 +215,7 @@ function rebuildCameraColliders() {
   scene.traverse((obj) => {
     if (!obj.isMesh) return;
     if (obj.name === 'toon-outline') return;
+    if (isCameraIgnored(obj)) return;
     if (isDescendantOfAny(obj, excludedRoots)) return;
     const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
     if (!mat) return;
@@ -333,6 +346,8 @@ let isCanChallengeActive = false;
 let playerHasKey = false;
 let playerDoorUnlocked = false;
 let doorToastCooldown = 0;
+let iceBallSoundCooldown = 0;
+let iceBallReminderCooldown = 0;
 let isAimMode = false;
 let fireFlashTimer = 0;
 let fireCooldown = 0;
@@ -428,6 +443,25 @@ function showToast(text) {
 function updateHud() {
   timerEl.textContent = formatTime(courseTime);
   zoneEl.textContent = `Zone ${currentZone}/4`;
+}
+
+function updateIceCreamHud() {
+  if (!keyChip) return;
+  const iconEl = keyChip.querySelector('.hud-key-icon');
+  const valEl = keyChip.querySelector('.hud-key-value');
+  if (world && world.iceCreamRun) {
+    const done = world.iceCreamRun.getCompletedCount();
+    const total = world.iceCreamRun.getTotalCount();
+    if (iconEl) iconEl.textContent = done >= total ? '🎉' : '🍦';
+    if (valEl) {
+      valEl.textContent = done >= total ? 'ゴール出現！' : `アイス ${done}/${total}`;
+    }
+    keyChip.classList.remove('hidden');
+  } else {
+    if (iconEl) iconEl.textContent = '🔑';
+    if (valEl && !playerHasKey) valEl.textContent = 'カギ所持';
+    if (!playerHasKey) keyChip.classList.add('hidden');
+  }
 }
 
 function updateCourseProgressHud() {
@@ -916,8 +950,12 @@ function resetGame() {
   playerKeyVisual.visible = false;
   rivalKeyVisual.visible = false;
   keyChip.classList.add('hidden');
+  const keyIconEl = keyChip.querySelector('.hud-key-icon');
   const keyValEl = keyChip.querySelector('.hud-key-value');
+  if (keyIconEl) keyIconEl.textContent = '🔑';
   if (keyValEl) keyValEl.textContent = 'カギ所持';
+  iceBallSoundCooldown = 0;
+  iceBallReminderCooldown = 0;
   canGameHud.classList.add('hidden');
   bearTalkBar.classList.add('hidden');
   raceBubbles.clearAll();
@@ -927,6 +965,7 @@ function resetGame() {
   respawnAtCheckpoint();
   player.isGrounded = true;
   updateHud();
+  updateIceCreamHud();
   updateLauncherHud();
 }
 
@@ -1469,6 +1508,9 @@ if (btnSelectCourse5) {
 }
 if (btnSelectCourse6) {
   btnSelectCourse6.addEventListener('click', () => handleCourseChosen('course6'));
+}
+if (btnSelectCourse7) {
+  btnSelectCourse7.addEventListener('click', () => handleCourseChosen('course7'));
 }
 if (bearTalkBtn) {
   bearTalkBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -2560,8 +2602,81 @@ function animate() {
     playerKeyVisual.visible = false;
   }
 
+  // 7.98 コース7専用：バレーフォール風大玉物理・アイスクリームコーン完成・ゴール出現
+  if (iceBallSoundCooldown > 0) iceBallSoundCooldown = Math.max(0, iceBallSoundCooldown - dt);
+  if (iceBallReminderCooldown > 0) {
+    iceBallReminderCooldown = Math.max(0, iceBallReminderCooldown - dt);
+  }
+  if (world.iceCreamRun && gameState === 'playing' && !stageCleared) {
+    world.iceCreamRun.updateBall(
+      dt,
+      elapsedTime,
+      {
+        position: player.root.position,
+        velocity: player.velocity,
+        radius: player.radius,
+        isGrounded: player.isGrounded,
+        isDiving
+      },
+      {
+        onBallBounce(pos, isPower) {
+          if (iceBallSoundCooldown <= 0) {
+            iceBallSoundCooldown = 0.14;
+            if (isPower) {
+              soundFX.playBounce();
+              particles.spawnSparkleBurst(pos.clone(), 10, 1.0);
+            } else {
+              soundFX.playBubblePop(false);
+            }
+          }
+        },
+        onConeComplete(cone, unlockedGoal) {
+          respawnPos.copy(cone.respawnPos);
+          if (cone.zoneIndex > currentZone) {
+            currentZone = cone.zoneIndex;
+          }
+          updateHud();
+          updateIceCreamHud();
+          soundFX.playCheckpoint();
+          particles.spawnPetalBurst(cone.seatWorldPos.clone(), 28, 3.6);
+          particles.spawnSparkleBurst(cone.seatWorldPos.clone(), 18, 1.3);
+
+          if (unlockedGoal) {
+            soundFX.playStageClear();
+            particles.spawnPetalBurst(
+              new THREE.Vector3(world.goal.x, world.goal.y + 3.8, world.goal.z),
+              36,
+              4.6
+            );
+            showToast('🎉 3つのアイスクリーム完成！ゴールが出現したよ！！');
+          } else {
+            showToast(
+              `🍦 ${cone.preset.emoji} ${cone.preset.name}アイス完成！(${cone.id}/3) 次の大玉を運ぼう！`
+            );
+          }
+        },
+        onBallRespawn(pos) {
+          soundFX.playBubblePop(true);
+          particles.spawnSparkleBurst(pos.clone(), 12, 1.1);
+          showToast('🍦 大玉が落ちた！手前に復活したよ！');
+        }
+      }
+    );
+
+    // 大玉を運ばずに未完成コーンを通り過ぎようとしたときの親切ヒント
+    if (iceBallReminderCooldown <= 0 && !world.iceCreamRun.isGoalUnlocked()) {
+      const targetCone = world.iceCreamRun.cones[world.iceCreamRun.ball.stageIndex];
+      if (targetCone && !targetCone.completed && !world.iceCreamRun.ball.deliveringToCone) {
+        if (player.root.position.z < targetCone.z - 2.0) {
+          iceBallReminderCooldown = 3.5;
+          showToast(`🍦 大玉をコーン(${targetCone.id}/3)まで運んでアイスを完成させよう！`);
+        }
+      }
+    }
+  }
+
   // 8. 固定チェックポイントリング通過判定（通過で鮮やかなエメラルドグリーン発光に変化）
-  if (!stageCleared) {
+  if (!stageCleared && !world.iceCreamRun) {
     for (const cp of world.checkpoints) {
       if (cp.activated) continue;
       const distXZ = Math.hypot(player.root.position.x - cp.x, player.root.position.z - cp.z);
@@ -2587,7 +2702,10 @@ function animate() {
 
   // 9. ゴール通過判定
   const reachedGoal = world.isGoalReached
-    ? world.isGoalReached(player.root.position, world.festival ? playerDoorUnlocked : true)
+    ? world.isGoalReached(
+        player.root.position,
+        world.festival ? playerDoorUnlocked : world.iceCreamRun ? false : true
+      )
     : player.root.position.z <= world.goal.triggerZ &&
       Math.abs(player.root.position.x - world.goal.x) < 7.5 &&
       player.root.position.y >= world.goal.y - 1.5;

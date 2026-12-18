@@ -603,6 +603,7 @@ export function createGoalArch(scene, assets, x, y, z) {
   scene.add(group);
 
   return {
+    group,
     x,
     y,
     z,

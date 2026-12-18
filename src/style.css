@@ -1547,6 +1547,10 @@ body.on-title #touch-controls {
   box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px #36f5ff;
 }
 
+.course-card-7 {
+  background: linear-gradient(180deg, #ff99cc 0%, #6ef0d0 55%, #ffd97a 100%);
+}
+
 .course-card-tag {
   padding: 3px 12px;
   font-family: var(--font-display);

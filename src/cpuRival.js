@@ -832,7 +832,14 @@ export class CpuRivalController {
 
     // 9. ゴール通過チェック
     const reachedGoal = this.world.isGoalReached
-      ? this.world.isGoalReached(pos, this.world.festival ? this.hasKey : true)
+      ? this.world.isGoalReached(
+          pos,
+          this.world.festival
+            ? this.hasKey
+            : this.world.iceCreamRun
+            ? this.zone >= 4
+            : true
+        )
       : pos.z <= this.world.goal.triggerZ &&
         Math.abs(pos.x - this.world.goal.x) < 7.5 &&
         pos.y >= this.world.goal.y - 1.5;
