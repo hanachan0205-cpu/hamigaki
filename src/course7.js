@@ -137,10 +137,21 @@ function createBannerSprite(text, bgColor = '#ff7eb8', width = 420) {
 }
 
 /**
- * ビスケット＆クリーム調プラットフォーム生成（道幅の違いが視認しやすいデザイン）
+ * ビスケット＆クリーム調プラットフォーム生成（オプションで落下防止の低いウエハース縁石ガード付き）
  */
-function createSweetPlatform(parent, shared, boxPlatforms, cfg) {
-  const { cx, cz, w, h = 1.4, d, topY, topMat = shared.creamTopMat, trimMat = shared.pinkTrimMat } = cfg;
+function createSweetPlatform(parent, shared, boxPlatforms, guardCurbs, cfg) {
+  const {
+    cx,
+    cz,
+    w,
+    h = 1.4,
+    d,
+    topY,
+    topMat = shared.creamTopMat,
+    trimMat = shared.pinkTrimMat,
+    guardSides = null, // null | 'both' | 'left' | 'right'
+    guardRatio = 0.88
+  } = cfg;
   const group = new THREE.Group();
   group.position.set(cx, topY - h * 0.5, cz);
 
@@ -157,12 +168,55 @@ function createSweetPlatform(parent, shared, boxPlatforms, cfg) {
   topPlate.position.y = h * 0.5 - 0.07;
   group.add(topPlate);
 
-  // 左右エッジの見やすいパステルライン（狭路の幅感覚を直感的に伝える）
+  // 左右エッジの見やすいパステルライン
   const railGeo = new THREE.BoxGeometry(0.24, 0.16, d + 0.08);
   for (const side of [-1, 1]) {
     const rail = new THREE.Mesh(railGeo, trimMat);
     rail.position.set(side * (w * 0.5 - 0.08), h * 0.5 + 0.06, 0);
     group.add(rail);
+  }
+
+  // 落下しやすいカーブや橋に付ける「低いウエハース＆クリーム縁石ガード」
+  if (guardSides && guardCurbs) {
+    const sides =
+      guardSides === 'both' ? [-1, 1] : guardSides === 'left' ? [-1] : guardSides === 'right' ? [1] : [];
+    const curbH = 0.54;
+    const curbW = 0.36;
+    const curbLen = d * guardRatio;
+
+    for (const side of sides) {
+      const curbGroup = new THREE.Group();
+      const localX = side * (w * 0.5 - curbW * 0.45);
+      curbGroup.position.set(localX, h * 0.5 + curbH * 0.5, 0);
+
+      const waferBar = createToonMesh(
+        new THREE.BoxGeometry(curbW, curbH, curbLen),
+        shared.waffleMat,
+        { outline: 0.035, castShadow: false }
+      );
+      curbGroup.add(waferBar);
+
+      const icingCap = createToonMesh(
+        new THREE.BoxGeometry(curbW + 0.06, 0.14, curbLen + 0.06),
+        trimMat,
+        { outline: 0.025, castShadow: false }
+      );
+      icingCap.position.y = curbH * 0.5 + 0.02;
+      curbGroup.add(icingCap);
+
+      curbGroup.userData.ignoreCameraCollision = true;
+      group.add(curbGroup);
+
+      guardCurbs.push({
+        x: cx + localX,
+        side, // -1: 左端(内側へ+X押し戻し), +1: 右端(内側へ-X押し戻し)
+        innerX: cx + localX - side * (curbW * 0.5),
+        zMin: cz - curbLen * 0.5,
+        zMax: cz + curbLen * 0.5,
+        baseY: topY,
+        topY: topY + curbH
+      });
+    }
   }
 
   // 中央ドットガイドライン
@@ -188,10 +242,20 @@ function createSweetPlatform(parent, shared, boxPlatforms, cfg) {
 }
 
 /**
- * なだらかなクリームスロープ生成（大玉もスムーズに転がり上がれる傾斜）
+ * なだらかなクリームスロープ生成（左右に低い縁石ガード付きで大玉が横落ちしにくい）
  */
-function createSweetRamp(parent, shared, ramps, cfg) {
-  const { cx, cz, w, d, yStart, yEnd, thickness = 1.2, topMat = shared.vanillaTopMat } = cfg;
+function createSweetRamp(parent, shared, ramps, guardCurbs, cfg) {
+  const {
+    cx,
+    cz,
+    w,
+    d,
+    yStart,
+    yEnd,
+    thickness = 1.2,
+    topMat = shared.vanillaTopMat,
+    withGuards = true
+  } = cfg;
   const dy = yEnd - yStart;
   const slopeLen = Math.hypot(d, dy);
   const slopeAngle = Math.atan2(dy, d);
@@ -221,6 +285,34 @@ function createSweetRamp(parent, shared, ramps, cfg) {
     group.add(stripe);
   }
 
+  if (withGuards) {
+    const curbH = 0.52;
+    const curbW = 0.36;
+    for (const side of [-1, 1]) {
+      const localX = side * (w * 0.5 - curbW * 0.45);
+      const curb = createToonMesh(
+        new THREE.BoxGeometry(curbW, curbH, slopeLen * 0.94),
+        shared.waffleMat,
+        { outline: 0.03, castShadow: false }
+      );
+      curb.position.set(localX, thickness * 0.5 + curbH * 0.5, 0);
+      curb.userData.ignoreCameraCollision = true;
+      group.add(curb);
+
+      if (guardCurbs) {
+        guardCurbs.push({
+          x: cx + localX,
+          side,
+          innerX: cx + localX - side * (curbW * 0.5),
+          zMin: cz - d * 0.48,
+          zMax: cz + d * 0.48,
+          baseY: Math.min(yStart, yEnd),
+          topY: Math.max(yStart, yEnd) + curbH
+        });
+      }
+    }
+  }
+
   parent.add(group);
   const rampData = {
     cx,
@@ -241,10 +333,10 @@ function createSweetRamp(parent, shared, ramps, cfg) {
 }
 
 /**
- * 低速の優しいマカロン・バンパー（大玉もプレイヤーもポンッと弾く）
+ * 低速の優しいマカロン・バンパー（大玉もプレイヤーもマイルドに弾く）
  */
 function createSweetBumper(parent, shared, bumpers, cfg) {
-  const { x, y, z, radius = 1.05, bounceSpeed = 10.5 } = cfg;
+  const { x, y, z, radius = 1.0, bounceSpeed = 8.5 } = cfg;
   const group = new THREE.Group();
   group.position.set(x, y, z);
 
@@ -280,10 +372,10 @@ function createSweetBumper(parent, shared, bumpers, cfg) {
 }
 
 /**
- * ゆっくり往復するクリームウエハース壁プッシャー（1つだけの控えめな障害物）
+ * ゆっくり往復するクリームウエハース壁プッシャー（控えめな障害物）
  */
 function createSlowPusher(parent, shared, pushers, cfg) {
-  const { cx, cy, cz, w = 2.6, h = 1.9, d = 1.1, amp = 2.2, speed = 1.25, phase = 0 } = cfg;
+  const { cx, cy, cz, w = 1.7, h = 1.7, d = 0.95, amp = 1.55, speed = 0.85, phase = 0 } = cfg;
   const mesh = createToonMesh(new THREE.BoxGeometry(w, h, d), shared.mintTrimMat, {
     outline: 0.055
   });
@@ -357,7 +449,7 @@ function createIceCreamBallVisual(radius, preset) {
   });
   spinGroup.add(body);
 
-  // バレーフォールのボールのように回転が一目でわかる帯＆チップ模様
+  // 回転が一目でわかる帯＆チップ模様
   for (let i = 0; i < 3; i++) {
     const band = new THREE.Mesh(
       new THREE.TorusGeometry(radius * 0.99, radius * 0.075, 8, 24),
@@ -368,7 +460,6 @@ function createIceCreamBallVisual(radius, preset) {
     spinGroup.add(band);
   }
 
-  // チョコチップ／苺つぶ（6方向に配置して転がり感を強調）
   const chipGeo = new THREE.SphereGeometry(radius * 0.14, 8, 6);
   const chipDirs = [
     [1, 0.3, 0.2],
@@ -395,7 +486,7 @@ function createIceCreamBallVisual(radius, preset) {
 }
 
 /**
- * チェックポイントに置く「アイスクリームの持ち手（ワッフルコーン）」＆完成トッピング
+ * チェックポイントに置く「アイスクリームの持ち手（ワッフルコーン）」＆完成トッピング＆目標ガイド矢印
  */
 function createIceCreamConeStand(parent, shared, cfg) {
   const { id, zoneIndex, x, y, z, flavorIndex, isFinal = false } = cfg;
@@ -408,12 +499,12 @@ function createIceCreamConeStand(parent, shared, cfg) {
   const coneH = 3.1;
   const coneR = 1.55;
   const coneGeo = new THREE.ConeGeometry(coneR, coneH, 18, 1, false);
-  coneGeo.rotateX(Math.PI); // 先端を下向きに
+  coneGeo.rotateX(Math.PI);
   const coneMesh = createToonMesh(coneGeo, shared.waffleMat, { outline: 0.06 });
   coneMesh.position.y = coneH * 0.5 + 0.18;
   group.add(coneMesh);
 
-  // コーンを支えるかわいい台座カップ（持ち手スタンド）
+  // コーンを支えるかわいい台座カップ
   const cupBase = createToonMesh(
     new THREE.CylinderGeometry(1.35, 1.65, 0.42, 18),
     shared.creamTopMat,
@@ -422,10 +513,10 @@ function createIceCreamConeStand(parent, shared, cfg) {
   cupBase.position.y = 0.21;
   group.add(cupBase);
 
-  // コーンのフチを囲む光るターゲットリング（大玉受け皿）
+  // コーンのフチを囲む光るターゲットリング
   const ringMat = createToonMaterial(0xffb833, {
     emissive: 0xff6a00,
-    emissiveIntensity: 0.42
+    emissiveIntensity: 0.45
   });
   const rimRing = createToonMesh(new THREE.TorusGeometry(coneR + 0.12, 0.16, 10, 24), ringMat, {
     outline: 0.035,
@@ -435,17 +526,58 @@ function createIceCreamConeStand(parent, shared, cfg) {
   rimRing.position.y = coneH + 0.22;
   group.add(rimRing);
 
-  // 地面に光るキャッチサークル（大玉をここに運ぶと反応することが一目でわかる）
+  // 地面に広く光るキャッチ＆吸い寄せサークル（半径4.8mの広い判定エリアを視覚化）
   const zoneRingMat = new THREE.MeshBasicMaterial({
     color: 0xffdf45,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.72,
     side: THREE.DoubleSide
   });
-  const groundZoneRing = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.1, 28), zoneRingMat);
+  const groundZoneRing = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.7, 32), zoneRingMat);
   groundZoneRing.rotation.x = -Math.PI / 2;
   groundZoneRing.position.y = 0.06;
   group.add(groundZoneRing);
+
+  // 遠くからでも「次の目標コーン」が一目でわかる光柱ビーコン＆バウンス下向き3D矢印
+  const guideGroup = new THREE.Group();
+  guideGroup.userData.ignoreCameraCollision = true;
+  group.add(guideGroup);
+
+  const beaconMat = new THREE.MeshBasicMaterial({
+    color: preset.mainHex,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const beaconPillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.8, 2.6, 13.5, 18, 1, true),
+    beaconMat
+  );
+  beaconPillar.position.y = 6.8;
+  guideGroup.add(beaconPillar);
+
+  const arrowGroup = new THREE.Group();
+  arrowGroup.position.set(0, 8.2, 0);
+  const arrowMat = createToonMaterial(0xffe135, {
+    emissive: 0xff8800,
+    emissiveIntensity: 0.55
+  });
+  const arrowHeadGeo = new THREE.ConeGeometry(0.95, 1.45, 8);
+  arrowHeadGeo.rotateX(Math.PI);
+  const arrowHead = createToonMesh(arrowHeadGeo, arrowMat, {
+    outline: 0.05,
+    castShadow: false
+  });
+  arrowGroup.add(arrowHead);
+
+  const arrowShaft = createToonMesh(new THREE.CylinderGeometry(0.42, 0.42, 1.25, 8), arrowMat, {
+    outline: 0.045,
+    castShadow: false
+  });
+  arrowShaft.position.y = 1.2;
+  arrowGroup.add(arrowShaft);
+  guideGroup.add(arrowGroup);
 
   // 完成時にコーンの上へ収まるアイスクリーム玉＋フリルクリーム＋さくらんぼ🍒
   const scoopSeatY = coneH + 1.15;
@@ -457,7 +589,6 @@ function createIceCreamConeStand(parent, shared, cfg) {
   const { root: placedBall } = createIceCreamBallVisual(1.42, preset);
   completedGroup.add(placedBall);
 
-  // スクープ根元のクリームフリル（アイスクリームらしさ抜群！）
   const frillMat = createToonMaterial(preset.mainHex);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
@@ -469,7 +600,6 @@ function createIceCreamConeStand(parent, shared, cfg) {
     completedGroup.add(puff);
   }
 
-  // てっぺんのホイップ＆真っ赤なさくらんぼ🍒
   const whip = createToonMesh(new THREE.ConeGeometry(0.46, 0.65, 12), shared.creamTopMat, {
     outline: 0.03,
     castShadow: false
@@ -496,9 +626,9 @@ function createIceCreamConeStand(parent, shared, cfg) {
   // 案内ラベル
   const labelText = isFinal
     ? `🍦 最終コーン(${id}/3) ゴール出現！`
-    : `🍦 コーン ${id}/3（大玉を運ぼう！）`;
+    : `🍦 コーン ${id}/3（ここへ運ぼう！）`;
   const banner = createBannerSprite(labelText, isFinal ? '#ff5ca8' : '#ff9f2e', 470);
-  banner.position.set(0, 6.2, 0);
+  banner.position.set(0, 6.1, 0);
   group.add(banner);
 
   parent.add(group);
@@ -517,6 +647,8 @@ function createIceCreamConeStand(parent, shared, cfg) {
     ringMat,
     groundZoneRing,
     zoneRingMat,
+    guideGroup,
+    arrowGroup,
     completedGroup,
     banner,
     seatWorldPos: new THREE.Vector3(x, y + scoopSeatY, z),
@@ -533,7 +665,6 @@ function createIceCreamConeStand(parent, shared, cfg) {
 function createBackgroundCandyProp(shared, variant, scale) {
   const g = new THREE.Group();
   if (variant % 2 === 0) {
-    // 巨大アイスクリームコーン塔
     const cone = createToonMesh(new THREE.ConeGeometry(2.6, 8.5, 12), shared.waffleMat, {
       outline: 0.08,
       castShadow: false,
@@ -553,7 +684,6 @@ function createBackgroundCandyProp(shared, variant, scale) {
     scoop.position.y = 9.2;
     g.add(scoop);
   } else {
-    // 巨大ロリポップキャンディ
     const stick = new THREE.Mesh(
       new THREE.CylinderGeometry(0.28, 0.28, 10.5, 8),
       shared.creamTopMat
@@ -576,29 +706,30 @@ function createBackgroundCandyProp(shared, variant, scale) {
 }
 
 /**
- * コース7用CPUウェイポイント
+ * コース7用CPUウェイポイント（緩和後のS字・高さ1.1mに対応）
  */
 export const COURSE7_WAYPOINTS = [
   { x: 0, y: 0, z: -4.0, narrow: false },
   { x: 0, y: 0, z: -20.0, narrow: false },
-  { x: 0, y: 0, z: -36.0, narrow: true },
+  { x: 0, y: 0, z: -36.0, narrow: false },
   { x: 0, y: 0, z: -48.0, narrow: false },
-  { x: -2.0, y: 0, z: -64.0, narrow: true },
-  { x: 2.0, y: 0, z: -80.0, narrow: true },
-  { x: 0, y: 0, z: -94.0, narrow: true },
+  { x: -0.9, y: 0, z: -61.0, narrow: false },
+  { x: 0, y: 0, z: -68.0, narrow: false },
+  { x: 0.9, y: 0, z: -76.0, narrow: true },
+  { x: 0, y: 0, z: -91.0, narrow: true },
   { x: 0, y: 0, z: -104.0, narrow: false },
-  { x: 0, y: 0.6, z: -124.0, narrow: true },
-  { x: 0, y: 1.4, z: -144.0, narrow: true },
-  { x: 0, y: 1.4, z: -160.0, narrow: false },
-  { x: 0, y: 1.4, z: -178.0, narrow: false }
+  { x: 0, y: 0.55, z: -118.0, narrow: false },
+  { x: 0, y: 1.1, z: -129.0, narrow: true },
+  { x: 0, y: 1.1, z: -145.0, narrow: true },
+  { x: 0, y: 1.1, z: -160.0, narrow: false },
+  { x: 0, y: 1.1, z: -178.0, narrow: false }
 ];
 
 /**
- * コース7：アイス大玉バレーラン
- * - Fall Guys バレーフォール風のぽよんぽよん跳ねる大玉をゴール方面へ運ぶコース
- * - 各チェックポイントにアイスクリームの持ち手（ワッフルコーン）があり、大玉を運ぶとアイスが完成！
- * - 最後の3つ目のチェックポイントでアイスが完成するとゴールアーチが出現！
- * - 障害物は少なめで、進むにつれて道幅が狭くなるスリル設計
+ * コース7：アイス大玉バレーラン（難易度バランス調整版）
+ * - 押した方向へ素直に進み、適度にぽよんと弾んで暴れすぎない大玉物理
+ * - 段階的に狭くなるスリルを残しつつ、ゆとりある道幅＋要所の低いウエハース縁石ガード＋中継踊り場
+ * - 中間サブ復帰ポイントによる失敗時の巻き戻し軽減＆コーン吸着アシスト＆目標矢印ガイド
  */
 export function buildCourse7World(scene) {
   const courseRoot = new THREE.Group();
@@ -693,6 +824,7 @@ export function buildCourse7World(scene) {
 
   const boxPlatforms = [];
   const ramps = [];
+  const guardCurbs = [];
   const turntables = [];
   const sweepers = [];
   const bouncePads = [];
@@ -703,9 +835,9 @@ export function buildCourse7World(scene) {
   const pickups = [];
 
   // =========================================================================
-  // SECTION 1: 広いスタート広場 → だんだん狭くなるストロベリーロード (14m -> 7m -> 5.2m)
+  // SECTION 1: 広いスタート広場 → ゆとりあるストロベリーロード (14m -> 8.6m -> 6.8m)
   // =========================================================================
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: 0,
     w: 14,
@@ -727,50 +859,54 @@ export function buildCourse7World(scene) {
   startBanner.position.set(0, 5.15, 2.5);
   courseRoot.add(startBanner);
 
-  // 中幅ストレート（幅 7.2m）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  // 中幅ストレート（幅 7.2m -> 8.6m、両脇に安心の低いウエハース縁石付き）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: -18.0,
-    w: 7.2,
+    w: 8.6,
     d: 16.5,
     topY: 0,
     topMat: shared.strawberryTopMat,
-    trimMat: shared.pinkTrimMat
+    trimMat: shared.pinkTrimMat,
+    guardSides: 'both',
+    guardRatio: 0.75
   });
-  // 控えめな障害物1：中央少し横のマカロンバンパー1個だけ
+  // 控えめな障害物1：少し端寄りのマカロンバンパー1個（中央ルートを広く確保）
   createSweetBumper(courseRoot, shared, bumpers, {
-    x: 1.4,
+    x: 2.1,
     y: 0,
     z: -19.0,
-    radius: 1.0,
-    bounceSpeed: 10.2
+    radius: 0.95,
+    bounceSpeed: 8.2
   });
 
-  // さらに少し狭くなる橋（幅 5.2m）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  // 少し狭くなる橋（幅 5.2m -> 6.8m）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: -34.0,
-    w: 5.2,
+    w: 6.8,
     d: 16.5,
     topY: 0,
     topMat: shared.strawberryTopMat,
     trimMat: shared.pinkTrimMat
   });
 
-  // チェックポイント1広場（幅 12m）＆ コーン1（ストロベリー）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  // チェックポイント1広場（幅 13m）＆ コーン1（中央寄りで入れやすい x = 1.4）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: -48.0,
-    w: 12,
-    d: 12.5,
+    w: 13,
+    d: 13.0,
     topY: 0,
     topMat: shared.creamTopMat,
-    trimMat: shared.pinkTrimMat
+    trimMat: shared.pinkTrimMat,
+    guardSides: 'both',
+    guardRatio: 0.82
   });
   const cone1 = createIceCreamConeStand(courseRoot, shared, {
     id: 1,
     zoneIndex: 2,
-    x: 2.8,
+    x: 1.4,
     y: 0,
     z: -48.0,
     flavorIndex: 0,
@@ -779,66 +915,88 @@ export function buildCourse7World(scene) {
   checkpoints.push(cone1);
 
   // =========================================================================
-  // SECTION 2: S字＆狭路チョコミントブリッジ (6.0m -> 4.6m -> 3.8m)
+  // SECTION 2: 緩やかS字＆中継踊り場つきチョコミントブリッジ (7.4m -> 8.2m -> 6.2m -> 5.4m)
   // =========================================================================
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
-    cx: -1.4,
-    cz: -61.0,
-    w: 6.0,
-    d: 14.5,
+  // S字前半（幅 6.0m -> 7.4m、カーブ外側の左側に縁石ガード！）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
+    cx: -0.9,
+    cz: -60.5,
+    w: 7.4,
+    d: 13.0,
     topY: 0,
     topMat: shared.mintTopMat,
-    trimMat: shared.mintTrimMat
+    trimMat: shared.mintTrimMat,
+    guardSides: 'left',
+    guardRatio: 0.88
   });
 
-  // 狭くなるカーブ中継橋（幅 4.6m）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
-    cx: 1.6,
-    cz: -74.5,
-    w: 4.6,
-    d: 14.5,
+  // S字の切り替え角落ちを防ぐ中継ワイド踊り場（新設！）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
+    cx: 0,
+    cz: -68.2,
+    w: 8.2,
+    d: 4.8,
+    topY: 0,
+    topMat: shared.creamTopMat,
+    trimMat: shared.mintTrimMat,
+    guardSides: 'both',
+    guardRatio: 0.9
+  });
+
+  // S字後半（幅 4.6m -> 6.2m、カーブ外側の右側に縁石ガード！）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
+    cx: 0.9,
+    cz: -76.2,
+    w: 6.2,
+    d: 13.0,
     topY: 0,
     topMat: shared.mintTopMat,
-    trimMat: shared.mintTrimMat
+    trimMat: shared.mintTrimMat,
+    guardSides: 'right',
+    guardRatio: 0.88
   });
-  // 控えめな障害物2：ゆっくり動くクリームプッシャー1つ
+  // 控えめな障害物2：小さくゆっくり動くクリームプッシャー1つ
   createSlowPusher(courseRoot, shared, pushers, {
-    cx: 1.6,
-    cy: 1.05,
-    cz: -74.5,
-    w: 2.2,
-    h: 1.7,
-    d: 0.95,
-    amp: 2.1,
-    speed: 1.15,
+    cx: 0.9,
+    cy: 1.0,
+    cz: -76.2,
+    w: 1.7,
+    h: 1.6,
+    d: 0.9,
+    amp: 1.55,
+    speed: 0.85,
     phase: 0
   });
 
-  // さらに狭い直線橋（幅 3.8m）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  // 狭めの直線橋（幅 3.8m -> 5.4m、入口側に短いガイド縁石）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
-    cz: -89.5,
-    w: 3.8,
-    d: 16.5,
+    cz: -90.2,
+    w: 5.4,
+    d: 16.0,
     topY: 0,
     topMat: shared.mintTopMat,
-    trimMat: shared.mintTrimMat
+    trimMat: shared.mintTrimMat,
+    guardSides: 'both',
+    guardRatio: 0.45
   });
 
-  // チェックポイント2広場（幅 12m）＆ コーン2（チョコミント）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  // チェックポイント2広場（幅 13m）＆ コーン2（中央寄り x = -1.4）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: -104.0,
-    w: 12,
+    w: 13,
     d: 13.0,
     topY: 0,
     topMat: shared.creamTopMat,
-    trimMat: shared.mintTrimMat
+    trimMat: shared.mintTrimMat,
+    guardSides: 'both',
+    guardRatio: 0.82
   });
   const cone2 = createIceCreamConeStand(courseRoot, shared, {
     id: 2,
     zoneIndex: 3,
-    x: -2.8,
+    x: -1.4,
     y: 0,
     z: -104.0,
     flavorIndex: 1,
@@ -847,63 +1005,71 @@ export function buildCourse7World(scene) {
   checkpoints.push(cone2);
 
   // =========================================================================
-  // SECTION 3: クライマックス！緩やかスロープ＆極細バニラロード (5.2m -> 3.4m -> 3.0m)
+  // SECTION 3: 緩やかスロープ＆スリムバニラロード (6.8m -> 7.0m -> 4.8m)
   // =========================================================================
-  createSweetRamp(courseRoot, shared, ramps, {
+  // 登りやすい緩やかスロープ（幅 5.2m -> 6.8m、高さ 1.4m -> 1.1m、両脇ガード付き）
+  createSweetRamp(courseRoot, shared, ramps, guardCurbs, {
     cx: 0,
     cz: -117.0,
-    w: 5.2,
+    w: 6.8,
     d: 13.5,
     yStart: 0,
-    yEnd: 1.4,
-    topMat: shared.vanillaTopMat
+    yEnd: 1.1,
+    topMat: shared.vanillaTopMat,
+    withGuards: true
   });
 
-  // 踊り場＋低速キャンディスイーパー1本だけ（幅 5.4m）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  // 踊り場＋短くゆっくり回るキャンディスイーパー1本（幅 5.4m -> 7.0m で脇を安全に通れる）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: -129.0,
-    w: 5.4,
-    d: 11.5,
-    topY: 1.4,
+    w: 7.0,
+    d: 11.8,
+    topY: 1.1,
     topMat: shared.vanillaTopMat,
-    trimMat: shared.goldTrimMat
+    trimMat: shared.goldTrimMat,
+    guardSides: 'both',
+    guardRatio: 0.85
   });
   createSweeperBar(courseRoot, assets, sweepers, {
     cx: 0,
     cz: -129.0,
-    y: 2.15,
-    halfLen: 2.7,
-    radius: 0.34,
-    omega: -0.95
+    y: 1.85,
+    halfLen: 2.1,
+    radius: 0.32,
+    omega: -0.72
   });
 
-  // 一番細いスリル橋！（幅 3.1m）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  // クライマックスのスリム橋（幅 3.1m -> 4.8m：細道の緊張感を残しつつしっかり運べる幅＋中央部分に短い縁石）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: -144.0,
-    w: 3.1,
-    d: 19.5,
-    topY: 1.4,
+    w: 4.8,
+    d: 19.0,
+    topY: 1.1,
     topMat: shared.vanillaTopMat,
-    trimMat: shared.goldTrimMat
+    trimMat: shared.goldTrimMat,
+    guardSides: 'both',
+    guardRatio: 0.38
   });
 
-  // 最終チェックポイント3広場（幅 13m）＆ コーン3（バニラ・最終コーン）
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  // 最終チェックポイント3広場（幅 14m）＆ コーン3（正面ど真ん中 x = 0！）
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: -160.0,
-    w: 13,
-    d: 13.5,
-    topY: 1.4,
+    w: 14,
+    d: 14.0,
+    topY: 1.1,
     topMat: shared.creamTopMat,
-    trimMat: shared.goldTrimMat
+    trimMat: shared.goldTrimMat,
+    guardSides: 'both',
+    guardRatio: 0.85
   });
   const cone3 = createIceCreamConeStand(courseRoot, shared, {
     id: 3,
     zoneIndex: 4,
-    x: 2.8,
-    y: 1.4,
+    x: 0,
+    y: 1.1,
     z: -160.0,
     flavorIndex: 2,
     isFinal: true
@@ -913,38 +1079,54 @@ export function buildCourse7World(scene) {
   // =========================================================================
   // FINAL GOAL AREA: 最終チェックポイント通過後に出現するゴール広場＆ゴールアーチ
   // =========================================================================
-  createSweetPlatform(courseRoot, shared, boxPlatforms, {
+  createSweetPlatform(courseRoot, shared, boxPlatforms, guardCurbs, {
     cx: 0,
     cz: -176.5,
-    w: 12,
+    w: 13,
     d: 20.5,
-    topY: 1.4,
+    topY: 1.1,
     topMat: shared.creamTopMat,
     trimMat: shared.pinkTrimMat
   });
 
-  const goal = createGoalArch(courseRoot, assets, 0, 1.4, -179.0);
+  const goal = createGoalArch(courseRoot, assets, 0, 1.1, -179.0);
   goal.group.userData.ignoreCameraCollision = true;
-  // 初期状態ではゴールを隠しておき、最後のチェックポイント通過（3つ目のアイス完成）で出現！
   goal.group.visible = false;
   goal.group.scale.set(0.01, 0.01, 0.01);
 
-  // ゴール出現前に表示しておく「封印パネル」案内
   const goalSealBanner = createBannerSprite('🔒 3つのアイス完成でゴール出現！', '#ff7eb8', 480);
-  goalSealBanner.position.set(0, 5.2, -176.0);
+  goalSealBanner.position.set(0, 4.9, -176.0);
   courseRoot.add(goalSealBanner);
 
   // =========================================================================
-  // バレーフォール風「大玉（アイスクリームボール）」システム
+  // バレーフォール風「大玉（アイスクリームボール）」システム（操作性＆復帰改善版）
   // =========================================================================
   const BALL_RADIUS = 1.42;
   const STAGE_BALL_SPAWNS = [
-    new THREE.Vector3(0, BALL_RADIUS + 0.35, 1.0), // Stage 0 (→ Cone 1)
-    new THREE.Vector3(-1.4, BALL_RADIUS + 0.35, -52.5), // Stage 1 (→ Cone 2)
-    new THREE.Vector3(0, BALL_RADIUS + 0.35, -109.0) // Stage 2 (→ Cone 3)
+    new THREE.Vector3(0, BALL_RADIUS + 0.28, 1.0), // Stage 0 (→ Cone 1)
+    new THREE.Vector3(-0.6, BALL_RADIUS + 0.28, -53.2), // Stage 1 (→ Cone 2)
+    new THREE.Vector3(0, BALL_RADIUS + 0.28, -109.2) // Stage 2 (→ Cone 3)
   ];
 
-  // 各フレーバーの大玉ビジュアルを事前生成して切り替え
+  // 各区間の中間サブ復帰ポイント（失敗してもセクション先頭まで巻き戻されない！）
+  const STAGE_SUB_CHECKPOINTS = [
+    {
+      triggerZ: -25.5,
+      ballSpawn: new THREE.Vector3(0, BALL_RADIUS + 0.28, -25.0),
+      playerSpawn: new THREE.Vector3(0, 0.15, -21.8)
+    },
+    {
+      triggerZ: -78.0,
+      ballSpawn: new THREE.Vector3(0, BALL_RADIUS + 0.28, -79.5),
+      playerSpawn: new THREE.Vector3(0.5, 0.15, -76.2)
+    },
+    {
+      triggerZ: -132.5,
+      ballSpawn: new THREE.Vector3(0, 1.1 + BALL_RADIUS + 0.28, -133.5),
+      playerSpawn: new THREE.Vector3(0, 1.25, -130.2)
+    }
+  ];
+
   const ballVisuals = FLAVOR_PRESETS.map((preset) => {
     const vis = createIceCreamBallVisual(BALL_RADIUS, preset);
     vis.root.visible = false;
@@ -952,27 +1134,44 @@ export function buildCourse7World(scene) {
     return vis;
   });
 
-  // バレーフォール風の床投影着地リング（大玉が浮いている時も真下の位置が一目でわかる）
+  // 床投影の着地リング＋「次のコーン方向」を指し示すガイド矢印ポインタ
+  const ballShadowGroup = new THREE.Group();
+  courseRoot.add(ballShadowGroup);
+
   const shadowRingMat = new THREE.MeshBasicMaterial({
     color: 0xff6ea8,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.62,
     side: THREE.DoubleSide
   });
   const ballShadowRing = new THREE.Mesh(
-    new THREE.RingGeometry(BALL_RADIUS * 0.62, BALL_RADIUS * 1.02, 24),
+    new THREE.RingGeometry(BALL_RADIUS * 0.64, BALL_RADIUS * 1.04, 28),
     shadowRingMat
   );
   ballShadowRing.rotation.x = -Math.PI / 2;
-  courseRoot.add(ballShadowRing);
+  ballShadowGroup.add(ballShadowRing);
+
+  const dirPointerGeo = new THREE.ConeGeometry(0.45, 0.85, 3);
+  dirPointerGeo.rotateX(Math.PI / 2); // +Z先端を水平にし、lookAt/rotationで目標へ向ける
+  const dirPointerMat = new THREE.MeshBasicMaterial({
+    color: 0xffe135,
+    side: THREE.DoubleSide
+  });
+  const ballDirPointer = new THREE.Mesh(dirPointerGeo, dirPointerMat);
+  ballDirPointer.scale.set(1, 0.15, 1);
+  ballDirPointer.position.set(0, 0.04, -BALL_RADIUS * 1.45);
+  ballDirPointer.rotation.y = Math.PI;
+  ballShadowGroup.add(ballDirPointer);
 
   const ball = {
     radius: BALL_RADIUS,
     pos: STAGE_BALL_SPAWNS[0].clone(),
     vel: new THREE.Vector3(0, 0, 0),
-    stageIndex: 0, // 0, 1, 2 (3 = 全アイス完成済み)
+    stageIndex: 0,
+    subCheckpointReached: false,
+    currentSpawnPos: STAGE_BALL_SPAWNS[0].clone(),
     active: true,
-    deliveringToCone: null, // コーンへふわっと吸い込まれる演出中
+    deliveringToCone: null,
     deliverTimer: 0,
     deliverStartPos: new THREE.Vector3(),
     squash: 0,
@@ -983,10 +1182,17 @@ export function buildCourse7World(scene) {
   let goalUnlocked = false;
   let goalRevealBlend = 0;
 
-  // ボール直下の床高さを取得
+  function updateConeGuides() {
+    for (let i = 0; i < checkpoints.length; i++) {
+      const isCurrentTarget = !goalUnlocked && i === ball.stageIndex && !checkpoints[i].completed;
+      checkpoints[i].guideGroup.visible = isCurrentTarget;
+    }
+  }
+
   function getFloorHeightAt(x, z, currBottomY) {
     let bestY = -Infinity;
-    const r = BALL_RADIUS * 0.52;
+    // 足場判定も少し広め（0.64）にして端で粘り強く残るようにする
+    const r = BALL_RADIUS * 0.64;
 
     for (const box of boxPlatforms) {
       if (
@@ -995,7 +1201,7 @@ export function buildCourse7World(scene) {
         z >= box.cz - box.halfD - r &&
         z <= box.cz + box.halfD + r
       ) {
-        if (currBottomY >= box.topY - 0.95 && box.topY > bestY) {
+        if (currBottomY >= box.topY - 1.0 && box.topY > bestY) {
           bestY = box.topY;
         }
       }
@@ -1008,7 +1214,7 @@ export function buildCourse7World(scene) {
         z <= ramp.cz + ramp.halfD + r
       ) {
         const ry = ramp.getHeightAt(x, z);
-        if (currBottomY >= ry - 1.0 && ry > bestY) {
+        if (currBottomY >= ry - 1.05 && ry > bestY) {
           bestY = ry;
         }
       }
@@ -1016,53 +1222,65 @@ export function buildCourse7World(scene) {
     return bestY;
   }
 
-  function spawnStageBall(stageIdx) {
+  function spawnStageBall(stageIdx, useSubCheckpoint = false) {
     ball.stageIndex = stageIdx;
     ball.deliveringToCone = null;
     ball.deliverTimer = 0;
     ball.hitCooldown = 0;
+    if (!useSubCheckpoint) {
+      ball.subCheckpointReached = false;
+    }
 
     for (let i = 0; i < ballVisuals.length; i++) {
       ballVisuals[i].root.visible = i === stageIdx;
     }
 
+    updateConeGuides();
+
     if (stageIdx >= STAGE_BALL_SPAWNS.length) {
       ball.active = false;
-      ballShadowRing.visible = false;
+      ballShadowGroup.visible = false;
       return;
     }
 
+    const subCfg = STAGE_SUB_CHECKPOINTS[stageIdx];
+    const spawnPos =
+      useSubCheckpoint && ball.subCheckpointReached && subCfg
+        ? subCfg.ballSpawn
+        : STAGE_BALL_SPAWNS[stageIdx];
+
+    ball.currentSpawnPos.copy(spawnPos);
     ball.active = true;
     ball.activeVisual = ballVisuals[stageIdx];
-    ball.pos.copy(STAGE_BALL_SPAWNS[stageIdx]);
-    ball.vel.set(0, 2.2, 0);
-    ball.squash = 0.35;
+    ball.pos.copy(spawnPos);
+    ball.vel.set(0, 1.0, 0);
+    ball.squash = 0.25;
     ball.activeVisual.root.position.copy(ball.pos);
     ball.activeVisual.spinGroup.quaternion.identity();
     shadowRingMat.color.set(FLAVOR_PRESETS[stageIdx].ringHex);
-    ballShadowRing.visible = true;
+    ballShadowGroup.visible = true;
   }
 
   const tmpQuat = new THREE.Quaternion();
   const rollAxis = new THREE.Vector3();
 
   /**
-   * 毎フレームの大玉バレーフォール物理・プレイヤー衝突・コーン完成判定
+   * 毎フレームの大玉物理・縁石ガード・コーン吸着・中間復帰更新
    */
   function updateVolleyBall(dt, time, playerInfo, callbacks = {}) {
     // 1. コーンへ吸い込まれるアイスクリーム完成アニメーション
     if (ball.deliveringToCone) {
       const cone = ball.deliveringToCone;
       ball.deliverTimer += dt;
-      const dur = 0.55;
+      const dur = 0.5;
       const t = Math.min(1, ball.deliverTimer / dur);
       const eased = 1 - Math.pow(1 - t, 3);
       ball.pos.lerpVectors(ball.deliverStartPos, cone.seatWorldPos, eased);
-      ball.pos.y += Math.sin(t * Math.PI) * 2.4;
+      ball.pos.y += Math.sin(t * Math.PI) * 2.1;
       ball.activeVisual.root.position.copy(ball.pos);
       const s = 1 + Math.sin(t * Math.PI) * 0.14;
       ball.activeVisual.root.scale.set(s, 1 / s, s);
-      ballShadowRing.visible = false;
+      ballShadowGroup.visible = false;
 
       if (t >= 1) {
         ball.activeVisual.root.visible = false;
@@ -1070,6 +1288,7 @@ export function buildCourse7World(scene) {
         cone.completed = true;
         cone.activated = true;
         cone.completedGroup.visible = true;
+        cone.guideGroup.visible = false;
         cone.popScale = 0.01;
         cone.ringMat.color.setHex(0x2ef5a3);
         cone.ringMat.emissive.setHex(0x0ad48c);
@@ -1101,9 +1320,9 @@ export function buildCourse7World(scene) {
     if (!ball.active) return;
 
     if (ball.hitCooldown > 0) ball.hitCooldown = Math.max(0, ball.hitCooldown - dt);
-    if (ball.squash > 0) ball.squash = Math.max(0, ball.squash - dt * 3.6);
+    if (ball.squash > 0) ball.squash = Math.max(0, ball.squash - dt * 3.8);
 
-    // 2. プレイヤーうさぎとの接触（Fall Guys バレーフォール風のぽよんトス＆スパイク！）
+    // 2. プレイヤーうさぎとの接触（押した方向へ素直に進み、暴れにくい快適ドリブル＆トス）
     if (playerInfo && playerInfo.position) {
       const pPos = playerInfo.position;
       const pVel = playerInfo.velocity;
@@ -1115,53 +1334,52 @@ export function buildCourse7World(scene) {
 
       if (dist < minDist) {
         const horizDist = Math.hypot(dx, dz);
-        let nx = horizDist > 0.001 ? dx / horizDist : 0;
-        let nz = horizDist > 0.001 ? dz / horizDist : -1;
+        const nx = horizDist > 0.001 ? dx / horizDist : 0;
+        const nz = horizDist > 0.001 ? dz / horizDist : -1;
 
-        // 押し出し分離（うさぎが大玉にめり込まないように）
         const overlap = minDist - dist;
-        ball.pos.x += nx * overlap * 0.72;
-        ball.pos.z += nz * overlap * 0.72;
+        ball.pos.x += nx * overlap * 0.68;
+        ball.pos.z += nz * overlap * 0.68;
 
         if (ball.hitCooldown <= 0) {
           const pSpeed = pVel ? Math.hypot(pVel.x, pVel.z) : 0;
           const isPowerHit = Boolean(playerInfo.isDiving || !playerInfo.isGrounded);
 
-          // プレイヤーの移動ベクトルと法線方向をブレンドして狙った方向へ運びやすくする
+          // プレイヤーの移動方向を強く優先（0.72）して、横滑りせず狙った方向へ押しやすくする
           let pushX = nx;
           let pushZ = nz;
-          if (pVel && pSpeed > 0.8) {
-            pushX = nx * 0.55 + (pVel.x / pSpeed) * 0.45;
-            pushZ = nz * 0.55 + (pVel.z / pSpeed) * 0.45;
+          if (pVel && pSpeed > 0.6) {
+            pushX = nx * 0.28 + (pVel.x / pSpeed) * 0.72;
+            pushZ = nz * 0.28 + (pVel.z / pSpeed) * 0.72;
             const plen = Math.hypot(pushX, pushZ) || 1;
             pushX /= plen;
             pushZ /= plen;
           }
 
           if (isPowerHit) {
-            // ジャンプ／ダイブアタック：バレーフォール風の爽快ボレーショット！
-            const power = Math.min(12.2, 7.6 + pSpeed * 0.52);
+            // ジャンプ／ダイブ時は気持ちよくトスできるが暴走しない適度なボレー弾道
+            const power = Math.min(9.2, 5.8 + pSpeed * 0.42);
             ball.vel.x = pushX * power;
             ball.vel.z = pushZ * power;
-            ball.vel.y = Math.max(ball.vel.y, 8.8);
-            ball.squash = 0.65;
-            ball.hitCooldown = 0.16;
+            ball.vel.y = Math.max(ball.vel.y, 6.2);
+            ball.squash = 0.52;
+            ball.hitCooldown = 0.15;
             if (callbacks.onBallBounce) callbacks.onBallBounce(ball.pos, true);
           } else {
-            // 地上ドリブル＆軽いトス：狭い道でもコントロールしやすい軽やかな弾み！
-            const pushSpeed = Math.min(9.8, Math.max(4.4, pSpeed * 1.06 + 1.8));
-            ball.vel.x = THREE.MathUtils.lerp(ball.vel.x, pushX * pushSpeed, 0.78);
-            ball.vel.z = THREE.MathUtils.lerp(ball.vel.z, pushZ * pushSpeed, 0.78);
-            ball.vel.y = Math.max(ball.vel.y, pSpeed > 3.5 ? 5.2 : 3.4);
-            ball.squash = 0.38;
-            ball.hitCooldown = 0.1;
+            // 地上接触は低く安定して転がり、わずかにぽよんと弾む扱いやすいドリブル感
+            const pushSpeed = Math.min(8.2, Math.max(3.5, pSpeed * 0.92 + 1.3));
+            ball.vel.x = THREE.MathUtils.lerp(ball.vel.x, pushX * pushSpeed, 0.84);
+            ball.vel.z = THREE.MathUtils.lerp(ball.vel.z, pushZ * pushSpeed, 0.84);
+            ball.vel.y = Math.max(ball.vel.y, pSpeed > 4.2 ? 2.6 : 1.3);
+            ball.squash = 0.3;
+            ball.hitCooldown = 0.09;
             if (callbacks.onBallBounce) callbacks.onBallBounce(ball.pos, false);
           }
         }
       }
     }
 
-    // 3. 障害物との大玉バウンド（バンパー・プッシャー・スイーパー）
+    // 3. 障害物とのマイルドな大玉バウンド（一撃で場外へ飛び出さない優しい反発）
     for (const bmp of bumpers) {
       const dx = ball.pos.x - bmp.x;
       const dz = ball.pos.z - bmp.z;
@@ -1169,10 +1387,10 @@ export function buildCourse7World(scene) {
       if (hDist < BALL_RADIUS + bmp.radius && Math.abs(ball.pos.y - bmp.y) < 2.1) {
         const nx = hDist > 0.001 ? dx / hDist : 1;
         const nz = hDist > 0.001 ? dz / hDist : 0;
-        ball.vel.x = nx * 8.5;
-        ball.vel.z = nz * 8.5;
-        ball.vel.y = Math.max(ball.vel.y, 6.2);
-        ball.squash = 0.55;
+        ball.vel.x = nx * 5.6;
+        ball.vel.z = nz * 5.6;
+        ball.vel.y = Math.max(ball.vel.y, 3.8);
+        ball.squash = 0.42;
         bmp.squashTimer = 0.3;
         if (callbacks.onBallBounce) callbacks.onBallBounce(ball.pos, false);
       }
@@ -1180,14 +1398,14 @@ export function buildCourse7World(scene) {
 
     for (const p of pushers) {
       if (
-        Math.abs(ball.pos.x - p.currentX) < p.halfW + BALL_RADIUS * 0.88 &&
-        Math.abs(ball.pos.y - p.cy) < p.halfH + BALL_RADIUS * 0.88 &&
-        Math.abs(ball.pos.z - p.currentZ) < p.halfD + BALL_RADIUS * 0.88
+        Math.abs(ball.pos.x - p.currentX) < p.halfW + BALL_RADIUS * 0.85 &&
+        Math.abs(ball.pos.y - p.cy) < p.halfH + BALL_RADIUS * 0.85 &&
+        Math.abs(ball.pos.z - p.currentZ) < p.halfD + BALL_RADIUS * 0.85
       ) {
         const pushDir = Math.sign(ball.pos.x - p.currentX || p.velX || 1);
-        ball.vel.x = pushDir * 6.8 + p.velX * 0.9;
-        ball.vel.y = Math.max(ball.vel.y, 4.6);
-        ball.squash = 0.45;
+        ball.vel.x = pushDir * 4.4 + p.velX * 0.65;
+        ball.vel.y = Math.max(ball.vel.y, 2.8);
+        ball.squash = 0.35;
       }
     }
 
@@ -1203,24 +1421,37 @@ export function buildCourse7World(scene) {
       const dx = ball.pos.x - cx;
       const dz = ball.pos.z - cz;
       const dist = Math.hypot(dx, dz);
-      if (dist < sw.radius + BALL_RADIUS * 0.92) {
+      if (dist < sw.radius + BALL_RADIUS * 0.9) {
         const nx = dist > 0.001 ? dx / dist : -dirZ;
         const nz = dist > 0.001 ? dz / dist : dirX;
-        ball.vel.x = nx * 7.2;
-        ball.vel.z = nz * 7.2;
-        ball.vel.y = Math.max(ball.vel.y, 6.0);
-        ball.squash = 0.5;
+        ball.vel.x = nx * 4.6;
+        ball.vel.z = nz * 4.6;
+        ball.vel.y = Math.max(ball.vel.y, 3.6);
+        ball.squash = 0.4;
       }
     }
 
-    // 4. バレーフォール風の低重力＋空気抵抗＋高反発バウンド
-    const BALL_GRAVITY = 12.2;
+    // 3.5 目標コーンへのマグネット吸引アシスト（半径8.8m以内に入ると摩擦に負けずコーンへスッと吸い寄せる！）
+    const targetCone = checkpoints[ball.stageIndex];
+    if (targetCone && !targetCone.completed) {
+      const toConeX = targetCone.x - ball.pos.x;
+      const toConeZ = targetCone.z - ball.pos.z;
+      const distCone = Math.hypot(toConeX, toConeZ);
+      if (distCone < 8.8 && distCone > 0.1 && Math.abs(ball.pos.y - BALL_RADIUS - targetCone.y) < 3.2) {
+        const pullStrength = 8.5 + (1 - distCone / 8.8) * 18.0;
+        ball.vel.x += (toConeX / distCone) * pullStrength * dt;
+        ball.vel.z += (toConeZ / distCone) * pullStrength * dt;
+      }
+    }
+
+    // 4. 落ち着いた重力・最高速度上限・減衰でコントロールしやすく更新
+    const BALL_GRAVITY = 16.5;
     ball.vel.y -= BALL_GRAVITY * dt;
 
-    // 最高水平速度クランプ（暴走を防いで運びやすくする）
+    const MAX_HORIZ_SPEED = 9.6;
     const hSpeed = Math.hypot(ball.vel.x, ball.vel.z);
-    if (hSpeed > 13.5) {
-      const k = 13.5 / hSpeed;
+    if (hSpeed > MAX_HORIZ_SPEED) {
+      const k = MAX_HORIZ_SPEED / hSpeed;
       ball.vel.x *= k;
       ball.vel.z *= k;
     }
@@ -1229,65 +1460,124 @@ export function buildCourse7World(scene) {
     ball.pos.y += ball.vel.y * dt;
     ball.pos.z += ball.vel.z * dt;
 
-    // 床着地＆ぽよんぽよん反発
+    // 4.5 低いウエハース縁石ガード判定（低く転がる大玉のうっかり横落ちを優しく跳ね返して防ぐ）
+    const ballBottomY = ball.pos.y - BALL_RADIUS;
+    for (const curb of guardCurbs) {
+      if (ball.pos.z < curb.zMin || ball.pos.z > curb.zMax) continue;
+      // 縁石より高くジャンプしている大玉は乗り越える（適度な緊張感を維持）
+      if (ballBottomY > curb.topY + 0.15 || ballBottomY < curb.baseY - 0.6) continue;
+
+      if (curb.side === -1) {
+        // 左端ガード：innerX より左へはみ出そうとしたら内側(+X)へ押し戻す
+        const limitX = curb.innerX + BALL_RADIUS * 0.78;
+        if (ball.pos.x < limitX && ball.pos.x > curb.x - BALL_RADIUS) {
+          ball.pos.x = limitX;
+          if (ball.vel.x < 0) ball.vel.x = -ball.vel.x * 0.45;
+        }
+      } else {
+        // 右端ガード：innerX より右へはみ出そうとしたら内側(-X)へ押し戻す
+        const limitX = curb.innerX - BALL_RADIUS * 0.78;
+        if (ball.pos.x > limitX && ball.pos.x < curb.x + BALL_RADIUS) {
+          ball.pos.x = limitX;
+          if (ball.vel.x > 0) ball.vel.x = -ball.vel.x * 0.45;
+        }
+      }
+    }
+    // プレイヤーうさぎも低い縁石でうっかり足を滑らせにくくする（ジャンプ中は自由に越えられる）
+    if (playerInfo && playerInfo.position && playerInfo.isGrounded) {
+      const pPos = playerInfo.position;
+      const pR = (playerInfo.radius || 0.58) * 0.75;
+      for (const curb of guardCurbs) {
+        if (pPos.z < curb.zMin || pPos.z > curb.zMax) continue;
+        if (Math.abs(pPos.y - curb.baseY) > 0.45) continue;
+        if (curb.side === -1 && pPos.x < curb.innerX + pR && pPos.x > curb.x - 0.8) {
+          pPos.x = curb.innerX + pR;
+        } else if (curb.side === 1 && pPos.x > curb.innerX - pR && pPos.x < curb.x + 0.8) {
+          pPos.x = curb.innerX - pR;
+        }
+      }
+    }
+
+    // 床着地＆穏やかな反発＆しっかり止まれる転がり摩擦
     const floorY = getFloorHeightAt(ball.pos.x, ball.pos.z, ball.pos.y - BALL_RADIUS);
     const onFloor = floorY > -Infinity;
     if (onFloor && ball.pos.y - BALL_RADIUS <= floorY && ball.vel.y <= 0) {
       ball.pos.y = floorY + BALL_RADIUS;
-      if (Math.abs(ball.vel.y) > 1.8) {
-        ball.vel.y = -ball.vel.y * 0.72; // バレーフォール風の高反発バウンド！
-        ball.squash = Math.min(0.55, Math.abs(ball.vel.y) * 0.055);
-        if (Math.abs(ball.vel.y) > 2.6 && callbacks.onBallBounce) {
+      if (Math.abs(ball.vel.y) > 2.2) {
+        ball.vel.y = -ball.vel.y * 0.42; // 暴れを抑えた心地よいぽよん反発（0.72 -> 0.42）
+        ball.squash = Math.min(0.45, Math.abs(ball.vel.y) * 0.05);
+        if (Math.abs(ball.vel.y) > 2.8 && callbacks.onBallBounce) {
           callbacks.onBallBounce(ball.pos, false);
         }
       } else {
         ball.vel.y = 0;
       }
-      // 接地時はほどよい転がり摩擦で狭路でも止めやすい
-      const rollDrag = Math.exp(-1.55 * dt);
+      // 接地時は強めの転がり減衰で狭い橋でもピタッと扱いやすい（1.55 -> 2.85）
+      const rollDrag = Math.exp(-2.85 * dt);
       ball.vel.x *= rollDrag;
       ball.vel.z *= rollDrag;
+
+      // 中間サブ復帰ポイント到達判定（床の上で安定通過したら復帰地点を前進！）
+      const subCfg = STAGE_SUB_CHECKPOINTS[ball.stageIndex];
+      if (subCfg && !ball.subCheckpointReached && ball.pos.z <= subCfg.triggerZ) {
+        ball.subCheckpointReached = true;
+        ball.currentSpawnPos.copy(subCfg.ballSpawn);
+        if (callbacks.onSubCheckpoint) {
+          callbacks.onSubCheckpoint(subCfg.playerSpawn);
+        }
+      }
     } else {
-      // 空中はバレーボールのような軽い空気抵抗
-      const airDrag = Math.exp(-0.32 * dt);
+      const airDrag = Math.exp(-0.95 * dt);
       ball.vel.x *= airDrag;
       ball.vel.z *= airDrag;
     }
 
     // 5. 転がりクォータニオン回転＆スクワッシュ演出
     const speedNow = Math.hypot(ball.vel.x, ball.vel.z);
-    if (speedNow > 0.08) {
+    if (speedNow > 0.06) {
       rollAxis.set(ball.vel.z, 0, -ball.vel.x).normalize();
       tmpQuat.setFromAxisAngle(rollAxis, (speedNow * dt) / BALL_RADIUS);
       ball.activeVisual.spinGroup.quaternion.premultiply(tmpQuat);
     }
 
-    const sPulse = Math.sin(ball.squash * Math.PI) * 0.24;
+    const sPulse = Math.sin(ball.squash * Math.PI) * 0.22;
     ball.activeVisual.root.position.copy(ball.pos);
-    ball.activeVisual.root.scale.set(1 + sPulse, 1 - sPulse * 1.15, 1 + sPulse);
+    ball.activeVisual.root.scale.set(1 + sPulse, 1 - sPulse * 1.1, 1 + sPulse);
 
-    // 地面投影の着地リング更新
+    // 地面投影の着地リング＆「次のコーン方向ポインタ矢印」更新
     if (onFloor) {
-      ballShadowRing.visible = true;
-      ballShadowRing.position.set(ball.pos.x, floorY + 0.06, ball.pos.z);
+      ballShadowGroup.visible = true;
+      ballShadowGroup.position.set(ball.pos.x, floorY + 0.06, ball.pos.z);
       const height = Math.max(0, ball.pos.y - BALL_RADIUS - floorY);
-      const ringScale = Math.max(0.52, 1.0 - height * 0.08);
+      const ringScale = Math.max(0.55, 1.0 - height * 0.08);
       ballShadowRing.scale.setScalar(ringScale);
+
+      if (targetCone && !targetCone.completed) {
+        ballDirPointer.visible = true;
+        const ang = Math.atan2(targetCone.x - ball.pos.x, targetCone.z - ball.pos.z);
+        ballDirPointer.position.set(
+          Math.sin(ang) * (BALL_RADIUS * 1.42),
+          0.03,
+          Math.cos(ang) * (BALL_RADIUS * 1.42)
+        );
+        ballDirPointer.rotation.y = ang;
+      } else {
+        ballDirPointer.visible = false;
+      }
     } else {
-      ballShadowRing.visible = false;
+      ballShadowGroup.visible = false;
     }
 
-    // 6. チェックポイントのアイスクリームコーン到達判定！
-    const targetCone = checkpoints[ball.stageIndex];
+    // 6. チェックポイントのアイスクリームコーン到達判定（半径 3.6m -> 4.8m ＆ 広めの通過ライン！）
     if (targetCone && !targetCone.completed) {
       const distToConeXZ = Math.hypot(ball.pos.x - targetCone.x, ball.pos.z - targetCone.z);
       const passedCpLine =
-        ball.pos.z <= targetCone.z + 1.8 &&
-        ball.pos.z >= targetCone.z - 6.2 &&
-        Math.abs(ball.pos.x) <= 6.2 &&
+        ball.pos.z <= targetCone.z + 2.6 &&
+        ball.pos.z >= targetCone.z - 6.8 &&
+        Math.abs(ball.pos.x) <= 6.8 &&
         ball.pos.y >= targetCone.y - 1.2;
 
-      if (distToConeXZ < 3.6 || passedCpLine) {
+      if (distToConeXZ < 4.8 || passedCpLine) {
         ball.deliveringToCone = targetCone;
         ball.deliverTimer = 0;
         ball.deliverStartPos.copy(ball.pos);
@@ -1296,10 +1586,9 @@ export function buildCourse7World(scene) {
       }
     }
 
-    // 7. 大玉が奈落に落ちたら現在区間のスタート位置へ自動復活！
-    const spawnRef = STAGE_BALL_SPAWNS[ball.stageIndex] || STAGE_BALL_SPAWNS[0];
-    if (ball.pos.y < spawnRef.y - 7.5) {
-      spawnStageBall(ball.stageIndex);
+    // 7. 大玉が落ちたら待たせず直近の復帰ポイント（サブCPまたは直近コーン先）へ素早く復活！
+    if (ball.pos.y < ball.currentSpawnPos.y - 4.2) {
+      spawnStageBall(ball.stageIndex, true);
       if (callbacks.onBallRespawn) {
         callbacks.onBallRespawn(ball.pos);
       }
@@ -1373,13 +1662,11 @@ export function buildCourse7World(scene) {
         sunLight.target.updateMatrixWorld();
       }
 
-      // スイーパー更新
       for (const sw of sweepers) {
         sw.angle += sw.omega * dt;
         sw.pivot.rotation.y = sw.angle;
       }
 
-      // バンパーのスクワッシュ戻し
       for (const bmp of bumpers) {
         if (bmp.squashTimer > 0) {
           bmp.squashTimer = Math.max(0, bmp.squashTimer - dt);
@@ -1390,7 +1677,6 @@ export function buildCourse7World(scene) {
         }
       }
 
-      // ゆっくり動くプッシャー更新
       for (const p of pushers) {
         const prevX = p.currentX;
         p.currentX = p.cx + Math.sin(time * p.speed + p.phase) * p.amp;
@@ -1398,10 +1684,14 @@ export function buildCourse7World(scene) {
         p.mesh.position.x = p.currentX;
       }
 
-      // アイスクリームコーンのリング演出＆完成アイスのポップアップ
+      // アイスクリームコーンのリング・目標ガイド矢印バウンス・完成アイスのポップアップ
       for (const cone of checkpoints) {
         cone.rimRing.scale.setScalar(1 + Math.sin(time * 3.4 + cone.id) * 0.045);
         cone.groundZoneRing.rotation.z = time * 0.65;
+        if (cone.guideGroup.visible) {
+          cone.arrowGroup.position.y = 8.0 + Math.sin(time * 4.2) * 0.65;
+          cone.arrowGroup.rotation.y = time * 1.8;
+        }
         if (cone.completed && cone.popScale < 1) {
           cone.popScale = Math.min(1, cone.popScale + dt * 3.2);
           const elastic =
@@ -1412,7 +1702,7 @@ export function buildCourse7World(scene) {
         }
       }
 
-      // ゴール出現アニメーション（最後のチェックポイント通過でドーンッとポップアップ！）
+      // ゴール出現アニメーション
       if (goalUnlocked && goalRevealBlend < 1) {
         goalRevealBlend = Math.min(1, goalRevealBlend + dt * 2.2);
         const eased = 1 - Math.pow(1 - goalRevealBlend, 3);
@@ -1443,9 +1733,9 @@ export function buildCourse7World(scene) {
         cone.completedGroup.scale.set(1, 1, 1);
         cone.ringMat.color.setHex(0xffb833);
         cone.ringMat.emissive.setHex(0xff6a00);
-        cone.ringMat.emissiveIntensity = 0.42;
+        cone.ringMat.emissiveIntensity = 0.45;
         cone.zoneRingMat.color.setHex(0xffdf45);
-        cone.zoneRingMat.opacity = 0.65;
+        cone.zoneRingMat.opacity = 0.72;
       }
 
       for (const bmp of bumpers) {

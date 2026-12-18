@@ -2658,7 +2658,12 @@ function animate() {
         onBallRespawn(pos) {
           soundFX.playBubblePop(true);
           particles.spawnSparkleBurst(pos.clone(), 12, 1.1);
-          showToast('🍦 大玉が落ちた！手前に復活したよ！');
+          showToast('🍦 大玉が落ちた！すぐ手前に復活したよ！');
+        },
+        onSubCheckpoint(nextPlayerRespawn) {
+          if (nextPlayerRespawn && nextPlayerRespawn.z < respawnPos.z) {
+            respawnPos.copy(nextPlayerRespawn);
+          }
         }
       }
     );
