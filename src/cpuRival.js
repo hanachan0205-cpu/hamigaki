@@ -128,6 +128,8 @@ export class CpuRivalController {
 
   reset(startX = 1.8) {
     this.waypointIdx = 0;
+    this.thinkPauseTimer = 0;
+    this._pausedWpIdx = -1;
     this.zone = 1;
     this.respawnPos.set(startX, this.world.startSpawn.y, this.world.startSpawn.z);
     this.standingDisc = null;
@@ -430,15 +432,30 @@ export class CpuRivalController {
 
     // 2. ウェイポイント追従＆自然な蛇行＋ラバーバンド速度調整
     const wps = this._getWaypoints();
+    const reachDist = this.world.id === 'course8' ? 1.25 : 2.9;
     let wp = wps[this.waypointIdx] || wps[wps.length - 1];
     while (
       this.waypointIdx < wps.length - 1 &&
       !(wp.stallStop && !this.hasKey) &&
-      (Math.hypot(pos.x - wp.x, pos.z - wp.z) < (wp.isPad ? 2.4 : 2.9) &&
+      (Math.hypot(pos.x - wp.x, pos.z - wp.z) < (wp.isPad ? 2.4 : reachDist) &&
         Math.abs(pos.y - wp.y) < 3.5)
     ) {
+      if (wp.pauseSec && this._pausedWpIdx !== this.waypointIdx) {
+        this._pausedWpIdx = this.waypointIdx;
+        this.thinkPauseTimer = wp.pauseSec;
+        break;
+      }
       this.waypointIdx++;
       wp = wps[this.waypointIdx];
+    }
+
+    // コース8：パズルの角で少し「考える」一時停止（フェアで楽しい競り合い演出）
+    if (this.thinkPauseTimer && this.thinkPauseTimer > 0) {
+      this.thinkPauseTimer -= dt;
+      vel.x *= Math.exp(-10 * dt);
+      vel.z *= Math.exp(-10 * dt);
+      this.rabbit.updateVisuals(dt, 0, false, false, false, 0, pos.y);
+      return null;
     }
 
     // コース3：CPUも右側の専用ブース（booths[1]）で実際に自分の缶タワー（3-2-1 → 4-3-2-1 → 5-4-3-2-1）をすべて台から落とす！
@@ -489,7 +506,7 @@ export class CpuRivalController {
       return null;
     }
 
-    const weaveAmp = wp.narrow ? 0.18 : 0.95;
+    const weaveAmp = this.world.id === 'course8' ? 0.08 : wp.narrow ? 0.18 : 0.95;
     const targetX = wp.x + Math.sin(elapsedTime * 1.45 + this.weavePhase) * weaveAmp;
     const targetZ = wp.z;
     const toX = targetX - pos.x;

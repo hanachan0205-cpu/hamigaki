@@ -1551,6 +1551,79 @@ body.on-title #touch-controls {
   background: linear-gradient(180deg, #ff99cc 0%, #6ef0d0 55%, #ffd97a 100%);
 }
 
+.course-card-8 {
+  background: linear-gradient(180deg, #27c8e8 0%, #166899 100%);
+  box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px #fff066;
+}
+
+.course-card-9 {
+  background: linear-gradient(180deg, #ff7eb3 0%, #43d3ff 55%, #ffe066 100%);
+  box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px #ffffff;
+}
+
+/* コース9：バレーフォール専用スコアボードHUD */
+.volley-score-hud {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 20px;
+  background: #1a2d4e;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 5px 0 var(--ink);
+  z-index: 26;
+  pointer-events: none;
+  font-family: var(--font-display);
+}
+.volley-score-hud.hidden {
+  display: none;
+}
+.volley-score-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.volley-score-name {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.volley-score-you .volley-score-name {
+  color: #5ee8ff;
+}
+.volley-score-rival .volley-score-name {
+  color: #ff85b8;
+}
+.volley-score-num {
+  font-size: 28px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 3.5px var(--ink);
+  paint-order: stroke fill;
+  min-width: 24px;
+  text-align: center;
+}
+.volley-score-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.volley-score-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffe13b;
+}
+.volley-score-vs {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fff6c2;
+}
+
 .course-card-tag {
   padding: 3px 12px;
   font-family: var(--font-display);

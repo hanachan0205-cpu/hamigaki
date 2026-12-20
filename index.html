@@ -89,6 +89,18 @@
               <span class="course-card-name">コース7：アイス大玉バレーラン</span>
               <span class="course-card-desc">跳ねる大玉をコーンへ運んでアイス完成＆ゴール出現！</span>
             </button>
+            <button id="btn-select-course8" class="course-card course-card-8" type="button">
+              <span class="course-card-tag course-card-tag-new">NEW! COURSE 8</span>
+              <span class="course-card-icon" aria-hidden="true">🟦✨</span>
+              <span class="course-card-name">コース8：ワンストローク・タイル</span>
+              <span class="course-card-desc">一筆書きで12・18・24マスの光るタイルを全部つなごう！</span>
+            </button>
+            <button id="btn-select-course9" class="course-card course-card-9" type="button">
+              <span class="course-card-tag course-card-tag-new">NEW! COURSE 9</span>
+              <span class="course-card-icon" aria-hidden="true">🏐🏖️</span>
+              <span class="course-card-name">コース9：バレーフォール</span>
+              <span class="course-card-desc">巨大ボールをネット越しに打ち合って5点先取！</span>
+            </button>
           </div>
           <button id="btn-course-back-title" class="course-back-btn" type="button">
             タイトルへ戻る
@@ -194,6 +206,22 @@
 
       <!-- チェックポイント通過トースト -->
       <div id="checkpoint-toast" class="hidden" aria-live="polite">CHECKPOINT!</div>
+
+      <!-- コース9：バレーフォール専用スコアボードHUD（5点先取） -->
+      <div id="volley-score-hud" class="volley-score-hud hidden" aria-live="polite">
+        <span class="volley-score-side volley-score-you">
+          <span class="volley-score-name">YOU</span>
+          <span id="volley-my-score" class="volley-score-num">0</span>
+        </span>
+        <span class="volley-score-center">
+          <span class="volley-score-tag">5点先取</span>
+          <span class="volley-score-vs">VS</span>
+        </span>
+        <span class="volley-score-side volley-score-rival">
+          <span id="volley-rival-score" class="volley-score-num">0</span>
+          <span id="volley-rival-name" class="volley-score-name">CPU</span>
+        </span>
+      </div>
 
       <!-- コース3：専用タワー射的ミニゲーム画面UI（1名に1画面） -->
       <div id="can-game-hud" class="hidden" aria-live="polite">
