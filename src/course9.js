@@ -444,6 +444,7 @@ export function buildCourse9World(scene) {
     ballSpin: new THREE.Vector3(0.4, 0.2, 0.3),
     nearHitCooldown: 0,
     farHitCooldown: 0,
+    powerShotTimer: 0,
     cpuReactTimer: 0,
     cpuTargetX: 0,
     cpuTargetZ: -6.2,
@@ -462,6 +463,7 @@ export function buildCourse9World(scene) {
     state.pauseTimer = 0;
     state.nearHitCooldown = 0;
     state.farHitCooldown = 0;
+    state.powerShotTimer = 0;
     const zSign = toSide === 'near' ? 1 : -1;
     state.ballPos.set((Math.random() - 0.5) * 3.0, 8.6, zSign * 5.8);
     state.ballVel.set(0, 1.2, 0);
@@ -528,7 +530,8 @@ export function buildCourse9World(scene) {
     const dy = state.ballPos.y - (actorPos.y + 0.95);
     const dz = state.ballPos.z - actorPos.z;
     const dist = Math.hypot(dx, dy, dz);
-    const hitRange = VOLLEY_BALL_RADIUS + (isDiving ? 1.25 : 0.98);
+    const rangeBonus = side === 'far' && actorVel === state.cpuVel ? 0.68 : isDiving ? 1.28 : 1.08;
+    const hitRange = VOLLEY_BALL_RADIUS + rangeBonus;
     if (dist > hitRange) return false;
 
     if (side === 'near') state.nearHitCooldown = HIT_COOLDOWN;
@@ -537,31 +540,68 @@ export function buildCourse9World(scene) {
     state.lastHitterSide = side;
     state.rallyCount += 1;
 
-    // 相手コートの狙い座標（横位置オフセット＋移動入力でコーナー打ち分け可能！）
+    // 相手コートの狙い座標（プレイヤーはコーナー打ち分け可、CPUはやさしめの中央寄り返球）
+    const isCpuHit = side === 'far' && actorVel === state.cpuVel;
     const targetSignZ = side === 'near' ? -1 : 1;
+    const maxSpreadX = isCpuHit ? 3.5 : 5.8;
     const aimOffsetX =
-      THREE.MathUtils.clamp(dx * 1.9 + (actorVel ? actorVel.x * 0.34 : 0), -5.8, 5.8) +
-      (Math.random() - 0.5) * 1.3;
+      THREE.MathUtils.clamp(
+        dx * (isCpuHit ? 1.1 : 1.9) + (actorVel ? actorVel.x * (isCpuHit ? 0.16 : 0.34) : 0),
+        -maxSpreadX,
+        maxSpreadX
+      ) +
+      (Math.random() - 0.5) * (isCpuHit ? 1.6 : 1.2);
     const targetX = THREE.MathUtils.clamp(aimOffsetX, -VOLLEY_HALF_W + 1.5, VOLLEY_HALF_W - 1.5);
-    const depthBoost = !actorGrounded || isDiving ? 1.8 : 0;
+    const depthBoost = isDiving
+      ? 2.4
+      : !actorGrounded
+      ? isCpuHit
+        ? 0.8
+        : 1.6
+      : 0;
     const targetZ =
-      targetSignZ * THREE.MathUtils.clamp(5.2 + depthBoost + (Math.random() - 0.5) * 2.8, 3.6, 9.6);
+      targetSignZ *
+      THREE.MathUtils.clamp(
+        (isCpuHit ? 5.6 : 5.2) + depthBoost + (Math.random() - 0.5) * 2.2,
+        3.6,
+        9.9
+      );
 
-    const speedScale = Math.min(1.26, 1 + Math.max(0, state.rallyCount - 2) * 0.04);
+    const speedScale = isCpuHit
+      ? Math.min(1.14, 1 + Math.max(0, state.rallyCount - 3) * 0.025)
+      : Math.min(1.26, 1 + Math.max(0, state.rallyCount - 2) * 0.04);
     const isSpike = !actorGrounded || isDiving;
-    const baseFlight = isSpike ? 1.18 : 1.52;
+    const approachSpeed = actorVel ? Math.hypot(actorVel.x, actorVel.z) : 0;
+    const isDivePower = !isCpuHit && isDiving;
+    let baseFlight;
+    if (isDivePower) {
+      // 勢いのあるダイブほど超高速パワースパイク！（滞空時間 0.66〜0.86秒）
+      const momentum = THREE.MathUtils.clamp(approachSpeed / 11.5, 0, 1);
+      baseFlight = THREE.MathUtils.lerp(0.86, 0.66, momentum);
+      state.powerShotTimer = 0.85;
+    } else if (isCpuHit) {
+      baseFlight = isSpike ? 1.58 : 1.92;
+    } else {
+      baseFlight = isSpike ? 1.12 : 1.48;
+    }
     const flightTime = baseFlight / speedScale;
 
-    const nextVel = computeVolleyVelocity(state.ballPos, targetX, targetZ, flightTime);
+    const nextVel = computeVolleyVelocity(
+      state.ballPos,
+      targetX,
+      targetZ,
+      flightTime,
+      isDivePower ? VOLLEY_NET_HEIGHT + VOLLEY_BALL_RADIUS + 0.32 : undefined
+    );
     state.ballVel.set(nextVel.vx, nextVel.vy, nextVel.vz);
     state.ballSpin.set(
-      (Math.random() - 0.5) * 4.5,
+      isDivePower ? -11.5 : (Math.random() - 0.5) * 4.5,
       (Math.random() - 0.5) * 3.5,
-      -nextVel.vx * 0.55
+      -nextVel.vx * (isDivePower ? 0.95 : 0.55)
     );
 
     if (hooks.onHit) {
-      hooks.onHit(state.ballPos.clone(), isSpike, side);
+      hooks.onHit(state.ballPos.clone(), isSpike, side, isDivePower);
     }
     return true;
   }
@@ -579,56 +619,59 @@ export function buildCourse9World(scene) {
     }
 
     const pred = predictBallLanding(state.ballPos, state.ballVel);
-    const ballComingToCpu = state.ballVel.z < -0.25 || state.ballPos.z < 0.2;
+    const ballComingToCpu =
+      (state.ballVel.z < -0.25 && state.ballPos.z < 1.8) || state.ballPos.z < 0.1;
 
     state.cpuReactTimer -= dt;
     if (state.cpuReactTimer <= 0) {
-      state.cpuReactTimer = 0.14;
-      if (ballComingToCpu && pred.z < 0.8) {
-        // 少しだけ人間らしいブレ（角に決めればポイントが取れる！）
+      state.cpuReactTimer = 0.28;
+      if (ballComingToCpu && pred.z < 0.5) {
+        // 人間らしい反応遅れ＆位置ズレ（角や前後を狙えばしっかり決まる！）
         state.cpuTargetX = THREE.MathUtils.clamp(
-          pred.x + (Math.random() - 0.5) * 0.72,
-          -VOLLEY_HALF_W + 0.9,
-          VOLLEY_HALF_W - 0.9
+          pred.x + (Math.random() - 0.5) * 1.9,
+          -VOLLEY_HALF_W + 1.1,
+          VOLLEY_HALF_W - 1.1
         );
         state.cpuTargetZ = THREE.MathUtils.clamp(
-          pred.z + (Math.random() - 0.5) * 0.65,
-          -VOLLEY_HALF_D + 1.0,
-          -1.4
+          pred.z + (Math.random() - 0.5) * 1.5,
+          -VOLLEY_HALF_D + 1.2,
+          -1.6
         );
       } else {
         // ホームポジションへ戻る
-        state.cpuTargetX = Math.sin(elapsedTime * 1.1) * 1.1;
-        state.cpuTargetZ = -6.0;
+        state.cpuTargetX = Math.sin(elapsedTime * 0.9) * 1.4;
+        state.cpuTargetZ = -6.2;
       }
     }
 
     const toX = state.cpuTargetX - rPos.x;
     const toZ = state.cpuTargetZ - rPos.z;
     const dist = Math.hypot(toX, toZ);
-    const cpuSpeed = 8.4; // 適度に勝負になるフェア速度
-    const vx = dist > 0.22 ? (toX / dist) * Math.min(cpuSpeed, dist * 5.2) : 0;
-    const vz = dist > 0.22 ? (toZ / dist) * Math.min(cpuSpeed, dist * 5.2) : 0;
+    const cpuSpeed = 5.45; // コーナー打ち分けで勝てるフェアな速度
+    const vx = dist > 0.28 ? (toX / dist) * Math.min(cpuSpeed, dist * 4.2) : 0;
+    const vz = dist > 0.28 ? (toZ / dist) * Math.min(cpuSpeed, dist * 4.2) : 0;
 
     rPos.x += vx * dt;
     rPos.z += vz * dt;
     state.cpuVel.set(vx, state.cpuVy, vz);
 
-    // ボールが近づいてきたらジャンプでスパイク！
+    // ボールが近づいてきたら時々ジャンプで返球
     if (state.cpuJumpCooldown > 0) state.cpuJumpCooldown -= dt;
     const distBallXZ = Math.hypot(state.ballPos.x - rPos.x, state.ballPos.z - rPos.z);
     if (
       state.cpuIsGrounded &&
       state.cpuJumpCooldown <= 0 &&
       ballComingToCpu &&
-      distBallXZ < 2.25 &&
-      state.ballPos.y > 2.3 &&
-      state.ballPos.y < 5.6 &&
-      state.ballVel.y < 1.2
+      distBallXZ < 1.9 &&
+      state.ballPos.y > 2.6 &&
+      state.ballPos.y < 5.0 &&
+      state.ballVel.y < 0.8
     ) {
-      state.cpuVy = 9.8;
-      state.cpuIsGrounded = false;
-      state.cpuJumpCooldown = 0.8;
+      if (Math.random() < 0.45) {
+        state.cpuVy = 9.2;
+        state.cpuIsGrounded = false;
+      }
+      state.cpuJumpCooldown = 1.7;
     }
 
     if (!state.cpuIsGrounded) {
@@ -787,6 +830,20 @@ export function buildCourse9World(scene) {
     }
 
     // ボールメッシュ＆着地予測リング影のビジュアル更新
+    if (state.powerShotTimer > 0) {
+      state.powerShotTimer = Math.max(0, state.powerShotTimer - dt);
+      const pulseS = 1.0 + Math.sin(elapsedTime * 28.0) * 0.06;
+      ballGroup.scale.setScalar(pulseS);
+      ballSphere.material.emissive?.setHex?.(0xff7700);
+      if (ballSphere.material.emissiveIntensity !== undefined) {
+        ballSphere.material.emissiveIntensity = 0.55 * (state.powerShotTimer / 0.85);
+      }
+    } else {
+      ballGroup.scale.setScalar(1);
+      if (ballSphere.material.emissiveIntensity !== undefined) {
+        ballSphere.material.emissiveIntensity = 0;
+      }
+    }
     ballGroup.position.copy(state.ballPos);
     ballSphere.rotation.x += state.ballSpin.x * dt;
     ballSphere.rotation.y += state.ballSpin.y * dt;

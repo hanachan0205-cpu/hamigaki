@@ -2195,10 +2195,18 @@ function animate() {
         useCpuAi
       },
       {
-        onHit: (hitPos, isSpike) => {
+        onHit: (hitPos, isSpike, _side, isDivePower) => {
           soundFX.playBounce();
-          particles.spawnSparkleBurst(hitPos, isSpike ? 14 : 8, isSpike ? 1.35 : 0.95);
-          if (isSpike) cameraShakeTimer = 0.08;
+          if (isDivePower) {
+            soundFX.playDive();
+            particles.spawnSparkleBurst(hitPos, 22, 1.65);
+            particles.spawnBubblePop(hitPos, 10, 1.15);
+            cameraShakeTimer = 0.14;
+            hitStopTimer = 0.035;
+          } else {
+            particles.spawnSparkleBurst(hitPos, isSpike ? 14 : 8, isSpike ? 1.35 : 0.95);
+            if (isSpike) cameraShakeTimer = 0.08;
+          }
           if (raceMode === 'multi' && mp.connected && isAuthoritative) {
             mp.sendEvent(world.getNetState());
           }
