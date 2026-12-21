@@ -781,7 +781,6 @@ export function buildCourse11World(scene) {
       ljState.vy = 2.0;
       setCallout('0° ズッコケ着地…！', 'foul', 1.15);
     } else {
-      const rad = THREE.MathUtils.degToRad(ljState.launchAngle);
       const speedNorm = THREE.MathUtils.clamp(ljState.runSpeed / MAX_RUN_SPEED, 0.22, 1.0);
       const baseV = (13.0 + speedNorm * 16.0) * ljState.takeoffMult;
 
@@ -789,16 +788,22 @@ export function buildCourse11World(scene) {
       if (ljState.isBestAngleHit) {
         rangeScale = 1.3;
         spawnSparkBurst(ljState.x, 0.45, 22);
-        setCallout(`BEST ANGLE!! ×1.30 (${ljState.launchAngle}°)`, 'best', 1.35);
+        setCallout(`BEST TIMING!! ×1.30 (${ljState.launchAngle}°)`, 'best', 1.35);
       } else {
         const excess = Math.max(0, ljState.angleDiff - BEST_ZONE_HALF_WIDTH);
         rangeScale = THREE.MathUtils.lerp(1.0, 0.48, THREE.MathUtils.clamp(excess / 42, 0, 1));
         setCallout(`${ljState.launchAngle}° ジャンプ！`, 'good', 0.9);
       }
 
-      const v = baseV * Math.sqrt(rangeScale);
-      ljState.vx = Math.max(2.0, v * Math.cos(rad));
-      ljState.vy = Math.max(2.0, v * Math.sin(rad));
+      // 飛距離は角度(sin 2θ)ではなく「助走×踏切×ベストタイミング誤差」のみで公平に決定する。
+      // 見た目の放物線の高さだけ発射角度に応じて変化させる（35°は低く鋭く、55°は高く滞空）。
+      const targetRange = ((baseV * baseV) / GRAVITY) * rangeScale;
+      const visualDeg = THREE.MathUtils.clamp(ljState.launchAngle, 22, 64);
+      const visualRad = THREE.MathUtils.degToRad(visualDeg);
+      const sin2 = Math.max(0.5, Math.sin(2 * visualRad));
+      const vVisual = Math.sqrt((targetRange * GRAVITY) / sin2);
+      ljState.vx = Math.max(2.0, vVisual * Math.cos(visualRad));
+      ljState.vy = Math.max(2.0, vVisual * Math.sin(visualRad));
     }
 
     spawnDustPuff(ljState.x, 0.05, 0, shared.mat.dustWhite, 7, 1.35);
