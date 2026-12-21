@@ -9,6 +9,8 @@ import { buildCourse6World } from './course6.js';
 import { buildCourse7World } from './course7.js';
 import { buildCourse8World } from './course8.js';
 import { buildCourse9World } from './course9.js';
+import { buildCourse10World } from './course10.js';
+import { buildCourse11World } from './course11.js';
 import { RabbitPlayer } from './rabbit.js';
 import { ParticleSystem } from './particles.js';
 import { soundFX } from './audio.js';
@@ -37,6 +39,36 @@ const btnSelectCourse6 = document.getElementById('btn-select-course6');
 const btnSelectCourse7 = document.getElementById('btn-select-course7');
 const btnSelectCourse8 = document.getElementById('btn-select-course8');
 const btnSelectCourse9 = document.getElementById('btn-select-course9');
+const btnSelectCourse10 = document.getElementById('btn-select-course10');
+const btnSelectCourse11 = document.getElementById('btn-select-course11');
+const hayGameHud = document.getElementById('hay-game-hud');
+const hayOwnerBanner = document.getElementById('hay-owner-banner');
+const hayOwnerCallEl = document.getElementById('hay-owner-call');
+const hayOwnerSubEl = document.getElementById('hay-owner-sub');
+const hayRemainFillEl = document.getElementById('hay-remain-fill');
+const hayRemainPctEl = document.getElementById('hay-remain-pct');
+const hayRivalRowEl = document.getElementById('hay-rival-row');
+const hayRivalLabelEl = document.getElementById('hay-rival-label');
+const hayRivalFillEl = document.getElementById('hay-rival-fill');
+const hayRivalPctEl = document.getElementById('hay-rival-pct');
+const hayPenaltyPopupEl = document.getElementById('hay-penalty-popup');
+const hayMashBtn = document.getElementById('hay-mash-btn');
+const ljGameHud = document.getElementById('lj-game-hud');
+const ljSpeedFillEl = document.getElementById('lj-speed-fill');
+const ljSpeedValEl = document.getElementById('lj-speed-val');
+const ljBestAngleLabelEl = document.getElementById('lj-best-angle-label');
+const ljRivalChipEl = document.getElementById('lj-rival-chip');
+const ljRivalLabelEl = document.getElementById('lj-rival-label');
+const ljCalloutBannerEl = document.getElementById('lj-callout-banner');
+const ljProtractorWrapEl = document.getElementById('lj-protractor-wrap');
+const ljBestWedgeEl = document.getElementById('lj-best-wedge');
+const ljNeedleLineEl = document.getElementById('lj-needle-line');
+const ljAngleBestBadgeEl = document.getElementById('lj-angle-best-badge');
+const ljAngleNowEl = document.getElementById('lj-angle-now');
+const ljBtnLeft = document.getElementById('lj-btn-left');
+const ljBtnRight = document.getElementById('lj-btn-right');
+const ljBtnJump = document.getElementById('lj-btn-jump');
+const timerChipEl = document.querySelector('.hud-timer-chip');
 const volleyScoreHud = document.getElementById('volley-score-hud');
 const volleyMyScoreEl = document.getElementById('volley-my-score');
 const volleyRivalScoreEl = document.getElementById('volley-rival-score');
@@ -110,7 +142,19 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 
 // --- ワールド・キャラクター・パーティクル構築 ---
-const ALL_COURSES_ORDER = ['course1', 'course2', 'course3', 'course4', 'course5', 'course6', 'course7', 'course8', 'course9'];
+const ALL_COURSES_ORDER = [
+  'course1',
+  'course2',
+  'course3',
+  'course4',
+  'course5',
+  'course6',
+  'course7',
+  'course8',
+  'course9',
+  'course10',
+  'course11'
+];
 let selectedCourseId = 'course1';
 let pendingMode = 'solo'; // 'solo' | 'cpu' | 'multi'
 let mpModalReturnTarget = 'playing'; // 'course-select' | 'playing' | 'title'
@@ -161,8 +205,39 @@ const COURSE_BUILDERS = {
   course6: buildCourse6World,
   course7: buildCourse7World,
   course8: buildCourse8World,
-  course9: buildCourse9World
+  course9: buildCourse9World,
+  course10: buildCourse10World,
+  course11: buildCourse11World
 };
+
+function normalizeCourseId(rawId) {
+  if (rawId === 10 || rawId === '10' || rawId === 'course10') return 'course10';
+  if (rawId === 11 || rawId === '11' || rawId === 'course11') return 'course11';
+  if (typeof rawId === 'number' && COURSE_BUILDERS[`course${rawId}`]) {
+    return `course${rawId}`;
+  }
+  return COURSE_BUILDERS[rawId] ? rawId : 'course1';
+}
+
+function restorePlayerFromCloseUp() {
+  document.body.classList.remove('in-hay-minigame');
+  document.body.classList.remove('in-lj-minigame');
+  if (hayGameHud) hayGameHud.classList.add('hidden');
+  if (hayPenaltyPopupEl) hayPenaltyPopupEl.classList.add('hidden');
+  if (ljGameHud) ljGameHud.classList.add('hidden');
+  if (ljProtractorWrapEl) ljProtractorWrapEl.classList.add('hidden');
+  if (ljCalloutBannerEl) ljCalloutBannerEl.classList.add('hidden');
+  if (timerChipEl) timerChipEl.classList.remove('penalty-flash');
+
+  player.bodyPivot.position.set(0, 0.46, 0);
+  player.bodyPivot.rotation.set(0, 0, 0);
+  player.bodyPivot.scale.set(1, 1, 1);
+  player.headGroup.position.set(0, 0.25, 0.5);
+  player.headGroup.rotation.set(0, 0, 0);
+  player.noseMesh.position.set(0, -0.02, 0.39);
+  player.noseMesh.scale.set(1.15, 0.85, 0.8);
+  player.guideRing.visible = true;
+}
 
 // --- カメラ遮蔽回避（スプリングアーム）用コライダーキャッシュ ---
 let cameraColliders = [];
@@ -308,9 +383,12 @@ function resolveCameraOcclusion(lookTarget, desiredPos, outPos) {
 rebuildCameraColliders();
 
 function loadCourse(courseId) {
-  const nextId = COURSE_BUILDERS[courseId] ? courseId : 'course1';
+  const nextId = normalizeCourseId(courseId);
   selectedCourseId = nextId;
   if (world && world.id === nextId) return;
+  if (world && (world.isHayMinigame || world.isLongJumpMinigame)) {
+    restorePlayerFromCloseUp();
+  }
   if (world && world.dispose) {
     world.dispose();
   }
@@ -359,6 +437,294 @@ let doorToastCooldown = 0;
 let iceBallSoundCooldown = 0;
 let iceBallReminderCooldown = 0;
 let volleyNetTimer = 0;
+let hayBaseTime = 0;
+let hayPenaltyPopupTimer = 0;
+let hayTimerFlashTimer = 0;
+let hayNetSyncTimer = 0;
+let pendingHaySeed = null;
+let pendingJumpSeed = null;
+let activeJumpPointerId = null;
+let ljSpaceHeld = false;
+let lastLjCalloutKey = '';
+
+function updateLongJumpBestWedge(bestDeg, halfWidth) {
+  if (!ljBestWedgeEl) return;
+  const cx = 28;
+  const cy = 158;
+  const r = 154;
+  const a1 = Math.max(0, bestDeg - halfWidth) * (Math.PI / 180);
+  const a2 = Math.min(90, bestDeg + halfWidth) * (Math.PI / 180);
+  const x1 = cx + Math.cos(a1) * r;
+  const y1 = cy - Math.sin(a1) * r;
+  const x2 = cx + Math.cos(a2) * r;
+  const y2 = cy - Math.sin(a2) * r;
+  ljBestWedgeEl.setAttribute(
+    'd',
+    `M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 0 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`
+  );
+}
+
+function updateLongJumpHud() {
+  if (!ljGameHud) return;
+  const active = Boolean(world && world.isLongJumpMinigame && gameState !== 'title');
+  ljGameHud.classList.toggle('hidden', !active);
+  document.body.classList.toggle('in-lj-minigame', active);
+  if (!active) return;
+
+  const ls = world.ljState;
+  const speedPct = Math.min(100, (ls.runSpeed / world.MAX_RUN_SPEED) * 100);
+  if (ljSpeedFillEl) ljSpeedFillEl.style.width = `${speedPct.toFixed(1)}%`;
+  if (ljSpeedValEl) ljSpeedValEl.textContent = ls.runSpeed.toFixed(1);
+  if (ljBestAngleLabelEl) ljBestAngleLabelEl.textContent = `${ls.bestAngle}°`;
+  if (ljAngleBestBadgeEl) ljAngleBestBadgeEl.textContent = `BEST: ${ls.bestAngle}°!`;
+  updateLongJumpBestWedge(ls.bestAngle, world.BEST_ZONE_HALF_WIDTH);
+
+  // 次に踏むと加速しやすい足ボタンをうっすらハイライト
+  if (ljBtnLeft && ljBtnRight) {
+    const inRun = ls.phase === 'run';
+    ljBtnLeft.classList.toggle('next-step', inRun && ls.lastFoot === 'right');
+    ljBtnRight.classList.toggle('next-step', inRun && ls.lastFoot === 'left');
+  }
+
+  // 半円分度器（Phase 3 のみ表示）
+  const showProtractor = ls.phase === 'angle';
+  if (ljProtractorWrapEl) {
+    ljProtractorWrapEl.classList.toggle('hidden', !showProtractor);
+    if (showProtractor) {
+      const rad = ls.angle * (Math.PI / 180);
+      const x2 = 28 + Math.cos(rad) * 148;
+      const y2 = 158 - Math.sin(rad) * 148;
+      if (ljNeedleLineEl) {
+        ljNeedleLineEl.setAttribute('x2', x2.toFixed(1));
+        ljNeedleLineEl.setAttribute('y2', y2.toFixed(1));
+      }
+      if (ljAngleNowEl) {
+        ljAngleNowEl.textContent = `${Math.round(ls.angle)}°`;
+      }
+    }
+  }
+
+  // ライバル記録チップ（CPUバトル / お友達とバトル）
+  const showRival = raceMode === 'cpu' || (raceMode === 'multi' && mp.connected);
+  if (ljRivalChipEl && ljRivalLabelEl) {
+    ljRivalChipEl.classList.toggle('hidden', !showRival);
+    if (showRival) {
+      const who = raceMode === 'cpu' ? 'CPU' : 'お友達';
+      ljRivalLabelEl.textContent =
+        ls.rivalDistanceMeters !== null
+          ? `${who}: ${ls.rivalDistanceMeters.toFixed(1)}m`
+          : `${who}: 助走中…`;
+    }
+  }
+
+  // 判定・記録ポップアップバナー
+  if (ljCalloutBannerEl) {
+    if (ls.calloutTimer > 0 && ls.calloutText) {
+      const key = `${ls.calloutKind}:${ls.calloutText}`;
+      ljCalloutBannerEl.textContent = ls.calloutText;
+      ljCalloutBannerEl.className = `lj-callout-banner kind-${ls.calloutKind || 'good'}`;
+      if (key !== lastLjCalloutKey) {
+        lastLjCalloutKey = key;
+        ljCalloutBannerEl.style.animation = 'none';
+        void ljCalloutBannerEl.offsetWidth;
+        ljCalloutBannerEl.style.animation = '';
+      }
+    } else {
+      ljCalloutBannerEl.classList.add('hidden');
+      lastLjCalloutKey = '';
+    }
+  }
+}
+
+function evaluateLongJumpOutcome() {
+  if (!world || !world.isLongJumpMinigame || stageCleared || gameState !== 'playing') return;
+  const ls = world.ljState;
+  if (!ls.landed) return;
+
+  if (raceMode === 'solo') {
+    triggerStageClear('solo', null);
+    return;
+  }
+
+  if (ls.rivalFinished && ls.rivalDistanceMeters !== null) {
+    const didWin = ls.distanceMeters >= ls.rivalDistanceMeters;
+    triggerStageClear(didWin ? 'win' : 'lose', null);
+  }
+}
+
+function triggerLjFoot(side, btnEl) {
+  if (!world || !world.isLongJumpMinigame || gameState !== 'playing' || stageCleared || countdownRemaining > 0) {
+    return;
+  }
+  if (btnEl) {
+    btnEl.classList.add('pressed');
+    setTimeout(() => btnEl.classList.remove('pressed'), 75);
+  }
+  world.pressFoot(side);
+  updateLongJumpHud();
+}
+
+function triggerLjJumpDown() {
+  if (!world || !world.isLongJumpMinigame || gameState !== 'playing' || stageCleared || countdownRemaining > 0) {
+    return;
+  }
+  if (ljBtnJump) ljBtnJump.classList.add('pressed');
+  world.startJumpHold();
+  updateLongJumpHud();
+}
+
+function triggerLjJumpUp() {
+  if (ljBtnJump) ljBtnJump.classList.remove('pressed');
+  if (!world || !world.isLongJumpMinigame || gameState !== 'playing' || stageCleared) return;
+  world.releaseJumpHold();
+  updateLongJumpHud();
+}
+
+function updateHayHud() {
+  if (!hayGameHud) return;
+  const active = Boolean(world && world.isHayMinigame && gameState !== 'title');
+  hayGameHud.classList.toggle('hidden', !active);
+  document.body.classList.toggle('in-hay-minigame', active);
+  if (!active) return;
+
+  const hs = world.hayState;
+  const isEat = hs.phase === 'eat';
+  if (hayOwnerBanner) {
+    hayOwnerBanner.classList.toggle('state-eat', isEat);
+    hayOwnerBanner.classList.toggle('state-wait', !isEat);
+  }
+  if (hayOwnerCallEl) {
+    hayOwnerCallEl.textContent = isEat ? '「よし！」' : '「まて！」';
+  }
+  if (hayOwnerSubEl) {
+    hayOwnerSubEl.textContent = isEat
+      ? '🌿 いまのうちに連打してもぐもぐ！'
+      : '✋ ストップ！食べると＋5秒ペナルティ！';
+  }
+
+  const pct = Math.max(0, Math.ceil(hs.remainingPct));
+  if (hayRemainFillEl) hayRemainFillEl.style.width = `${hs.remainingPct.toFixed(1)}%`;
+  if (hayRemainPctEl) hayRemainPctEl.textContent = `${pct}%`;
+
+  const showRival = raceMode === 'cpu' || (raceMode === 'multi' && mp.connected);
+  if (hayRivalRowEl) {
+    hayRivalRowEl.classList.toggle('hidden', !showRival);
+    if (showRival) {
+      const who = raceMode === 'cpu' ? 'CPU' : 'お友達';
+      const rPct = Math.max(0, Math.ceil(hs.rivalRemainingPct));
+      if (hayRivalLabelEl) {
+        hayRivalLabelEl.textContent =
+          hs.rivalPenaltySeconds > 0
+            ? `${who} (+${hs.rivalPenaltySeconds.toFixed(0)}s)`
+            : `${who} のこり`;
+      }
+      if (hayRivalFillEl) hayRivalFillEl.style.width = `${hs.rivalRemainingPct.toFixed(1)}%`;
+      if (hayRivalPctEl) hayRivalPctEl.textContent = `${rPct}%`;
+    }
+  }
+}
+
+function evaluateHayMatchOutcome() {
+  if (!world || !world.isHayMinigame || stageCleared || gameState !== 'playing') return;
+  const hs = world.hayState;
+
+  if (raceMode === 'solo') {
+    if (hs.finished) {
+      triggerStageClear('solo');
+    }
+    return;
+  }
+
+  const rivalCurrentEffectiveTime =
+    hs.rivalFinishTime !== null ? hs.rivalFinishTime : hayBaseTime + hs.rivalPenaltySeconds;
+
+  if (hs.finished && hs.finishTime !== null) {
+    if (hs.rivalFinishTime !== null) {
+      if (hs.finishTime <= hs.rivalFinishTime) {
+        triggerStageClear('win');
+      } else {
+        triggerStageClear('lose', hs.rivalFinishTime);
+      }
+    } else if (rivalCurrentEffectiveTime >= hs.finishTime) {
+      triggerStageClear('win');
+    }
+    return;
+  }
+
+  if (hs.rivalFinishTime !== null && courseTime > hs.rivalFinishTime) {
+    triggerStageClear('lose', hs.rivalFinishTime);
+  }
+}
+
+function triggerHayMash() {
+  if (
+    !world ||
+    !world.isHayMinigame ||
+    gameState !== 'playing' ||
+    stageCleared ||
+    countdownRemaining > 0
+  ) {
+    return;
+  }
+
+  if (hayMashBtn) {
+    hayMashBtn.classList.add('pressed');
+    setTimeout(() => hayMashBtn.classList.remove('pressed'), 75);
+  }
+
+  world.tryBite({
+    onBite: () => {
+      updateHud();
+      updateHayHud();
+    },
+    onPenalty: (addedSec) => {
+      courseTime += addedSec;
+      hayPenaltyPopupTimer = 1.1;
+      hayTimerFlashTimer = 0.42;
+      if (hayPenaltyPopupEl) {
+        hayPenaltyPopupEl.textContent = `+${addedSec.toFixed(1)}秒 ペナルティ！`;
+        hayPenaltyPopupEl.classList.remove('hidden');
+        hayPenaltyPopupEl.style.animation = 'none';
+        void hayPenaltyPopupEl.offsetWidth;
+        hayPenaltyPopupEl.style.animation = '';
+      }
+      if (timerChipEl) {
+        timerChipEl.classList.add('penalty-flash');
+      }
+      updateHud();
+      updateHayHud();
+      if (raceMode === 'multi' && mp.connected) {
+        mp.sendEvent({
+          t: 'hayProgress',
+          rem: world.hayState.remainingPct,
+          pen: world.hayState.penaltySeconds
+        });
+      }
+      evaluateHayMatchOutcome();
+    },
+    onComplete: () => {
+      world.hayState.finishTime = courseTime;
+      updateHud();
+      updateHayHud();
+      soundFX.playCheckpoint();
+      particles.spawnPetalBurst(new THREE.Vector3(0, 1.05, 0.85), 26, 1.8);
+      particles.spawnSparkleBurst(new THREE.Vector3(0, 0.82, 0.92), 18, 0.85);
+
+      if (raceMode === 'multi' && mp.connected) {
+        mp.sendEvent({
+          t: 'hayFinish',
+          finishTime: courseTime,
+          pen: world.hayState.penaltySeconds
+        });
+      }
+
+      evaluateHayMatchOutcome();
+      if (!stageCleared && raceMode !== 'solo') {
+        showToast(`🌿 完食！(${formatTime(courseTime)}) 相手のタイム判定中…`);
+      }
+    }
+  });
+}
 
 function updateVolleyHud() {
   if (!volleyScoreHud) return;
@@ -466,7 +832,21 @@ function showToast(text) {
 
 function updateHud() {
   timerEl.textContent = formatTime(courseTime);
-  zoneEl.textContent = `Zone ${currentZone}/4`;
+  if (world && world.isHayMinigame && world.hayState) {
+    zoneEl.textContent =
+      world.hayState.penaltyCount > 0
+        ? `ペナルティ +${world.hayState.penaltySeconds.toFixed(0)}s`
+        : `のこり ${Math.max(0, Math.ceil(world.hayState.remainingPct))}%`;
+  } else if (world && world.isLongJumpMinigame && world.ljState) {
+    const ls = world.ljState;
+    zoneEl.textContent = ls.landed
+      ? `${ls.distanceMeters.toFixed(1)}m`
+      : ls.phase === 'flight'
+      ? `${Math.max(0, ls.x).toFixed(1)}m`
+      : `BEST ${ls.bestAngle}°`;
+  } else {
+    zoneEl.textContent = `Zone ${currentZone}/4`;
+  }
 }
 
 function updateIceCreamHud() {
@@ -981,6 +1361,12 @@ function resetGame() {
   iceBallSoundCooldown = 0;
   iceBallReminderCooldown = 0;
   volleyNetTimer = 0;
+  hayBaseTime = 0;
+  hayPenaltyPopupTimer = 0;
+  hayTimerFlashTimer = 0;
+  hayNetSyncTimer = 0;
+  if (hayPenaltyPopupEl) hayPenaltyPopupEl.classList.add('hidden');
+  if (timerChipEl) timerChipEl.classList.remove('penalty-flash');
   if (world && world.volley && world.resetMatch) {
     world.resetMatch(raceMode === 'multi' ? 'お友達' : 'CPU');
   }
@@ -990,11 +1376,38 @@ function resetGame() {
   raceBubbles.clearAll();
 
   world.reset();
+  if (world && world.isHayMinigame && pendingHaySeed !== null) {
+    world.setSeed(pendingHaySeed);
+  }
+  if (world && world.isLongJumpMinigame && pendingJumpSeed !== null) {
+    world.setSeed(pendingJumpSeed);
+  }
+  if (world && !world.isHayMinigame && !world.isLongJumpMinigame) {
+    restorePlayerFromCloseUp();
+  }
+  activeJumpPointerId = null;
+  ljSpaceHeld = false;
+  lastLjCalloutKey = '';
   soundFX.resetBgm();
   respawnAtCheckpoint();
   player.isGrounded = true;
+  if (world && world.isHayMinigame) {
+    rival.root.visible = false;
+    if (typeof touchControls !== 'undefined' && touchControls.setMinigameMode) {
+      touchControls.setMinigameMode(true);
+    }
+    world.applyBunnyCloseUpPose(player, elapsedTime);
+  } else if (world && world.isLongJumpMinigame) {
+    rival.root.visible = false;
+    if (typeof touchControls !== 'undefined' && touchControls.setMinigameMode) {
+      touchControls.setMinigameMode(true);
+    }
+    world.applyBunnySidePose(player, elapsedTime);
+  }
   updateHud();
   updateIceCreamHud();
+  updateHayHud();
+  updateLongJumpHud();
   updateLauncherHud();
 }
 
@@ -1110,6 +1523,10 @@ function triggerStageClear(outcome = 'solo', rivalFinishTime = null) {
       const myS = isGuest ? world.volley.farScore : world.volley.nearScore;
       const rivS = isGuest ? world.volley.nearScore : world.volley.farScore;
       clearTimeText.textContent = `スコア  ${myS} - ${rivS}（5点先取）`;
+    } else if (world && world.isLongJumpMinigame) {
+      const ls = world.ljState;
+      const who = raceMode === 'cpu' ? 'CPU' : 'お友達';
+      clearTimeText.textContent = `記録：${ls.distanceMeters.toFixed(1)} m！（ベスト角度誤差 ${ls.angleDiff}°） / ${who}：${(ls.rivalDistanceMeters ?? 0).toFixed(1)} m`;
     } else {
       clearTimeText.textContent =
         outcome === 'slimed-win'
@@ -1123,18 +1540,29 @@ function triggerStageClear(outcome = 'solo', rivalFinishTime = null) {
     clearLogo.textContent =
       outcome === 'slimed-lose' ? 'SLIMED!（だつらく…）' : 'YOU LOSE...（ざんねん！）';
     const who = raceMode === 'cpu' ? 'CPU' : 'お友達';
-    clearTimeText.textContent =
-      outcome === 'slimed-lose'
-        ? 'スライムに飲まれてしまった！'
-        : rivalFinishTime != null
-        ? `${who}のタイム  ${formatTime(rivalFinishTime)}`
-        : `${who}が先にゴールしました！`;
+    if (world && world.isLongJumpMinigame) {
+      const ls = world.ljState;
+      clearTimeText.textContent = `記録：${ls.distanceMeters.toFixed(1)} m！（ベスト角度誤差 ${ls.angleDiff}°） / ${who}：${(ls.rivalDistanceMeters ?? 0).toFixed(1)} m`;
+    } else {
+      clearTimeText.textContent =
+        outcome === 'slimed-lose'
+          ? 'スライムに飲まれてしまった！'
+          : rivalFinishTime != null
+          ? `${who}のタイム  ${formatTime(rivalFinishTime)}`
+          : `${who}が先にゴールしました！`;
+    }
     rematchBtn.classList.remove('hidden');
     replayBtn.textContent = 'タイトルへ戻る';
   } else if (outcome === 'slimed') {
     clearSubBadge.textContent = 'SLIMED!';
     clearLogo.textContent = 'SLIMED! TRY AGAIN';
     clearTimeText.textContent = `到達ゾーン  Zone ${currentZone}/4`;
+    replayBtn.textContent = 'もういちどあそぶ (R)';
+  } else if (world && world.isLongJumpMinigame) {
+    const ls = world.ljState;
+    clearSubBadge.textContent = ls.isBestAngleHit ? 'BEST ANGLE!! 🏆' : 'BIG JUMP!';
+    clearLogo.textContent = `記録：${ls.distanceMeters.toFixed(1)} m！`;
+    clearTimeText.textContent = `記録：${ls.distanceMeters.toFixed(1)} m！（ベスト角度誤差 ${ls.angleDiff}°）`;
     replayBtn.textContent = 'もういちどあそぶ (R)';
   } else {
     clearSubBadge.textContent = 'QUALIFIED!';
@@ -1155,6 +1583,9 @@ function setMpStatus(kind, msg) {
 
 function enterTitleScreen() {
   mp.disconnect(true);
+  pendingHaySeed = null;
+  pendingJumpSeed = null;
+  restorePlayerFromCloseUp();
   raceMode = 'solo';
   gameState = 'title';
   resetAllCoursesState(false);
@@ -1258,15 +1689,21 @@ function startSoloCourseTransition(courseId = selectedCourseId, toastMsg = '') {
     resetGame();
     updateCourseProgressHud();
 
-    const orbitDist = 8.8;
-    const cosP = Math.cos(camPitch);
-    const sinP = Math.sin(camPitch);
-    currentCamPos.set(
-      respawnPos.x,
-      respawnPos.y + 2.1 + sinP * orbitDist,
-      respawnPos.z + orbitDist * cosP
-    );
-    currentCamLook.set(respawnPos.x, respawnPos.y + 1.35, respawnPos.z);
+    if (world.isHayMinigame) {
+      world.getCloseUpCamera(camera.aspect, elapsedTime, currentCamPos, currentCamLook);
+    } else if (world.isLongJumpMinigame) {
+      world.getSideCamera(camera.aspect, currentCamPos, currentCamLook);
+    } else {
+      const orbitDist = 8.8;
+      const cosP = Math.cos(camPitch);
+      const sinP = Math.sin(camPitch);
+      currentCamPos.set(
+        respawnPos.x,
+        respawnPos.y + 2.1 + sinP * orbitDist,
+        respawnPos.z + orbitDist * cosP
+      );
+      currentCamLook.set(respawnPos.x, respawnPos.y + 1.35, respawnPos.z);
+    }
     camera.position.copy(currentCamPos);
     camera.lookAt(currentCamLook);
 
@@ -1294,10 +1731,15 @@ function advanceToNextAllCourse() {
   } else if (raceMode === 'cpu') {
     startCpuBattle(nextCourseId);
   } else if (raceMode === 'multi' && mp.connected) {
+    const newSeed = Math.floor(100000 + Math.random() * 900000);
+    pendingHaySeed = newSeed;
+    pendingJumpSeed = newSeed;
     mp.sendEvent({
       t: 'nextCourse',
       courseIndex: allCoursesIndex,
-      courseId: nextCourseId
+      courseId: nextCourseId === 'course10' ? 10 : nextCourseId === 'course11' ? 11 : nextCourseId,
+      haySeed: newSeed,
+      jumpSeed: newSeed
     });
     startMultiplayerCountdown(3200, nextCourseId);
   } else {
@@ -1327,23 +1769,29 @@ function startSoloSwoop(courseId = selectedCourseId) {
   courseSelectOverlay.classList.add('hidden');
   mpModal.classList.add('hidden');
 
-  // 現在の顔アップ位置から、通常の背後TPSカメラ位置へ滑らかにスウープ遷移
+  // 現在の顔アップ位置から、通常の背後TPSカメラ（コース10は口元クローズアップ位置）へ滑らかにスウープ遷移
   swoopStartPos.copy(currentCamPos);
   swoopStartLook.copy(currentCamLook);
 
-  const orbitDist = 8.8;
-  const cosP = Math.cos(camPitch);
-  const sinP = Math.sin(camPitch);
-  swoopEndPos.set(
-    player.root.position.x + Math.sin(camYaw) * orbitDist * cosP,
-    player.root.position.y + 2.1 + sinP * orbitDist,
-    player.root.position.z + Math.cos(camYaw) * orbitDist * cosP
-  );
-  swoopEndLook.set(
-    player.root.position.x,
-    player.root.position.y + 1.35,
-    player.root.position.z
-  );
+  if (world.isHayMinigame) {
+    world.getCloseUpCamera(camera.aspect, elapsedTime, swoopEndPos, swoopEndLook);
+  } else if (world.isLongJumpMinigame) {
+    world.getSideCamera(camera.aspect, swoopEndPos, swoopEndLook);
+  } else {
+    const orbitDist = 8.8;
+    const cosP = Math.cos(camPitch);
+    const sinP = Math.sin(camPitch);
+    swoopEndPos.set(
+      player.root.position.x + Math.sin(camYaw) * orbitDist * cosP,
+      player.root.position.y + 2.1 + sinP * orbitDist,
+      player.root.position.z + Math.cos(camYaw) * orbitDist * cosP
+    );
+    swoopEndLook.set(
+      player.root.position.x,
+      player.root.position.y + 1.35,
+      player.root.position.z
+    );
+  }
 
   swoopTimer = 0;
   gameState = 'intro-swoop';
@@ -1370,7 +1818,21 @@ function startCpuBattle(courseId = selectedCourseId) {
     rival.root.visible = true;
 
     resetGame();
-    if (world.volley) {
+    if (world.isHayMinigame) {
+      rival.root.visible = false;
+      cpuRival.reset(1.8);
+      world.getCloseUpCamera(camera.aspect, elapsedTime, currentCamPos, currentCamLook);
+      camera.position.copy(currentCamPos);
+      camera.lookAt(currentCamLook);
+      updateHayHud();
+    } else if (world.isLongJumpMinigame) {
+      rival.root.visible = false;
+      cpuRival.reset(1.8);
+      world.getSideCamera(camera.aspect, currentCamPos, currentCamLook);
+      camera.position.copy(currentCamPos);
+      camera.lookAt(currentCamLook);
+      updateLongJumpHud();
+    } else if (world.volley) {
       respawnPos.set(0, 0.08, 6.2);
       player.root.position.copy(respawnPos);
       player.root.quaternion.setFromAxisAngle(upAxis, Math.PI);
@@ -1432,7 +1894,15 @@ function startMultiplayerCountdown(delayMs = 3200, courseId = selectedCourseId) 
     const myX = world.volley ? 0 : mp.role === 'host' ? -1.8 : 1.8;
     const rivalX = world.volley ? 0 : -myX;
     resetGame();
-    if (world.volley) {
+    if (world.isHayMinigame) {
+      rival.root.visible = false;
+      world.getCloseUpCamera(camera.aspect, elapsedTime, currentCamPos, currentCamLook);
+      updateHayHud();
+    } else if (world.isLongJumpMinigame) {
+      rival.root.visible = false;
+      world.getSideCamera(camera.aspect, currentCamPos, currentCamLook);
+      updateLongJumpHud();
+    } else if (world.volley) {
       respawnPos.set(0, 0.08, isGuest ? -6.2 : 6.2);
       camYaw = isGuest ? Math.PI : 0;
       rankChip.classList.add('hidden');
@@ -1503,13 +1973,45 @@ const mp = new MultiplayerManager({
       } else {
         resetAllCoursesState(false);
       }
-      const targetCourse = evt.courseId || selectedCourseId || 'course1';
+      pendingHaySeed = evt.haySeed || null;
+      pendingJumpSeed = evt.jumpSeed || null;
+      const targetCourse = normalizeCourseId(evt.courseId || selectedCourseId || 'course1');
       startMultiplayerCountdown(evt.delayMs || 3200, targetCourse);
     } else if (evt.t === 'nextCourse' && mp.connected) {
       isAllCoursesMode = true;
       allCoursesIndex = Math.min(ALL_COURSES_ORDER.length - 1, Math.max(0, evt.courseIndex || 0));
-      const targetCourse = evt.courseId || ALL_COURSES_ORDER[allCoursesIndex];
+      pendingHaySeed = evt.haySeed || Date.now();
+      pendingJumpSeed = evt.jumpSeed || Date.now();
+      const targetCourse = normalizeCourseId(evt.courseId || ALL_COURSES_ORDER[allCoursesIndex]);
       startMultiplayerCountdown(3200, targetCourse);
+    } else if (evt.t === 'jumpFinish' && raceMode === 'multi' && world && world.isLongJumpMinigame) {
+      const m = Math.max(0, Number(evt.meters) || 0);
+      world.ljState.rivalDistanceMeters = m;
+      world.ljState.rivalFinished = true;
+      world.updateRivalFlag(m);
+      updateLongJumpHud();
+      evaluateLongJumpOutcome();
+      if (!stageCleared && !world.ljState.landed) {
+        showToast(`⚡ お友達の記録：${m.toFixed(1)} m！`);
+      }
+    } else if (evt.t === 'hayProgress' && raceMode === 'multi' && world && world.isHayMinigame) {
+      world.hayState.rivalRemainingPct = Math.max(0, Number(evt.rem) || 0);
+      world.hayState.rivalPenaltySeconds = Math.max(0, Number(evt.pen) || 0);
+      updateHayHud();
+      evaluateHayMatchOutcome();
+    } else if (evt.t === 'hayFinish' && raceMode === 'multi' && world && world.isHayMinigame) {
+      world.hayState.rivalRemainingPct = 0;
+      if (evt.pen != null) {
+        world.hayState.rivalPenaltySeconds = Math.max(0, Number(evt.pen) || 0);
+      }
+      world.hayState.rivalFinishTime = Number(evt.finishTime);
+      updateHayHud();
+      evaluateHayMatchOutcome();
+      if (!stageCleared && !world.hayState.finished) {
+        showToast(
+          `⚡ お友達が完食（${formatTime(world.hayState.rivalFinishTime)}）！追い抜くチャンス！`
+        );
+      }
     } else if (evt.t === 'goal' && raceMode === 'multi' && !stageCleared) {
       triggerStageClear('lose', evt.finishTime);
     } else if (evt.t === 'slimed' && raceMode === 'multi' && !stageCleared) {
@@ -1547,7 +2049,9 @@ const mp = new MultiplayerManager({
         resetAllCoursesState(true);
         allCoursesIndex = Math.min(ALL_COURSES_ORDER.length - 1, Math.max(0, evt.courseIndex || 0));
       }
-      startMultiplayerCountdown(3200, evt.courseId || selectedCourseId);
+      pendingHaySeed = evt.haySeed || Date.now();
+      pendingJumpSeed = evt.jumpSeed || Date.now();
+      startMultiplayerCountdown(3200, normalizeCourseId(evt.courseId || selectedCourseId));
     }
   },
   onDisconnect() {
@@ -1596,6 +2100,57 @@ if (btnSelectCourse8) {
 }
 if (btnSelectCourse9) {
   btnSelectCourse9.addEventListener('click', () => handleCourseChosen('course9'));
+}
+if (btnSelectCourse10) {
+  btnSelectCourse10.addEventListener('click', () => handleCourseChosen('course10'));
+}
+if (btnSelectCourse11) {
+  btnSelectCourse11.addEventListener('click', () => handleCourseChosen('course11'));
+}
+if (ljBtnLeft) {
+  ljBtnLeft.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    triggerLjFoot('left', ljBtnLeft);
+  });
+}
+if (ljBtnRight) {
+  ljBtnRight.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    triggerLjFoot('right', ljBtnRight);
+  });
+}
+if (ljBtnJump) {
+  ljBtnJump.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    activeJumpPointerId = e.pointerId;
+    triggerLjJumpDown();
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (activeJumpPointerId !== null && e.pointerId === activeJumpPointerId) {
+      activeJumpPointerId = null;
+      triggerLjJumpUp();
+    }
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (activeJumpPointerId !== null && e.pointerId === activeJumpPointerId) {
+      activeJumpPointerId = null;
+      triggerLjJumpUp();
+    }
+  });
+}
+if (hayMashBtn) {
+  hayMashBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    triggerHayMash();
+  });
+  hayMashBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
 }
 if (bearTalkBtn) {
   bearTalkBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -1686,7 +2241,12 @@ rematchBtn.addEventListener('click', () => {
   if (raceMode === 'cpu') {
     startCpuBattle(selectedCourseId);
   } else if (mp.connected) {
-    mp.sendEvent({ t: 'rematch', courseId: selectedCourseId });
+    const newSeed = Math.floor(100000 + Math.random() * 900000);
+    pendingHaySeed = newSeed;
+    pendingJumpSeed = newSeed;
+    const wireId =
+      selectedCourseId === 'course10' ? 10 : selectedCourseId === 'course11' ? 11 : selectedCourseId;
+    mp.sendEvent({ t: 'rematch', courseId: wireId, haySeed: newSeed, jumpSeed: newSeed });
     startMultiplayerCountdown(3200, selectedCourseId);
   } else {
     enterTitleScreen();
@@ -1708,11 +2268,44 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'KeyR' && !e.repeat && gameState === 'playing') {
     if (raceMode === 'multi' && mp.connected) {
-      respawnAtCheckpoint();
+      if (!world.isHayMinigame && !world.isLongJumpMinigame) respawnAtCheckpoint();
     } else if (raceMode === 'cpu') {
       startCpuBattle();
     } else {
       resetGame();
+    }
+    return;
+  }
+
+  // コース11専用：←/A/Z 左足、→/D/X 右足、Space/↑ ジャンプ（長押し→離す）
+  if (world && world.isLongJumpMinigame && gameState === 'playing' && !stageCleared) {
+    if (!e.repeat) {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyZ') {
+        e.preventDefault();
+        triggerLjFoot('left', ljBtnLeft);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'KeyX') {
+        e.preventDefault();
+        triggerLjFoot('right', ljBtnRight);
+      } else if (e.code === 'Space' || e.code === 'ArrowUp') {
+        e.preventDefault();
+        ljSpaceHeld = true;
+        triggerLjJumpDown();
+      }
+    }
+    return;
+  }
+
+  // コース10専用：Space / Z / Enter 連打でもぐもぐ
+  if (world && world.isHayMinigame && gameState === 'playing' && !stageCleared) {
+    if (
+      !e.repeat &&
+      (e.code === 'Space' ||
+        e.code === 'KeyZ' ||
+        e.code === 'Enter' ||
+        e.code === 'NumpadEnter')
+    ) {
+      e.preventDefault();
+      triggerHayMash();
     }
     return;
   }
@@ -1744,7 +2337,14 @@ const touchControls = createTouchControls({
   onAimToggle: toggleAimMode,
   onFire: firePlayerBubble,
   onCameraDelta(dx, dy) {
-    if (stageCleared || gameState !== 'playing' || isCanChallengeActive) return;
+    if (
+      stageCleared ||
+      gameState !== 'playing' ||
+      isCanChallengeActive ||
+      (world && (world.isHayMinigame || world.isLongJumpMinigame))
+    ) {
+      return;
+    }
     const sens = isAimMode ? 0.0042 : 0.0055;
     camYaw -= dx * sens;
     camPitch = THREE.MathUtils.clamp(camPitch + dy * sens, -0.32, 0.82);
@@ -1753,6 +2353,15 @@ const touchControls = createTouchControls({
 
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
+  if (
+    world &&
+    world.isLongJumpMinigame &&
+    ljSpaceHeld &&
+    (e.code === 'Space' || e.code === 'ArrowUp')
+  ) {
+    ljSpaceHeld = false;
+    triggerLjJumpUp();
+  }
 });
 
 canvas.addEventListener('contextmenu', (e) => {
@@ -1760,6 +2369,15 @@ canvas.addEventListener('contextmenu', (e) => {
 });
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (world && world.isLongJumpMinigame) return;
+  if (world && world.isHayMinigame && !stageCleared && gameState === 'playing') {
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'touch' || e.button === 0) {
+      e.preventDefault();
+      triggerHayMash();
+    }
+    return;
+  }
   if (!isCanChallengeActive || stageCleared || gameState !== 'playing') return;
   if (!e.isPrimary) return;
   if (e.pointerType === 'touch' || e.button === 0) {
@@ -1773,7 +2391,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
 canvas.addEventListener('mousedown', (e) => {
   if (stageCleared || gameState !== 'playing') return;
-  if (isCanChallengeActive) return;
+  if (isCanChallengeActive || (world && (world.isHayMinigame || world.isLongJumpMinigame))) return;
 
   if (e.button === 2) {
     if (hasLauncherAvailable()) {
@@ -1799,6 +2417,7 @@ canvas.addEventListener('dblclick', () => {
   if (
     gameState === 'playing' &&
     !stageCleared &&
+    !(world && (world.isHayMinigame || world.isLongJumpMinigame)) &&
     document.pointerLockElement !== canvas &&
     canvas.requestPointerLock
   ) {
@@ -2104,8 +2723,28 @@ function animate() {
   }
 
   if (gameState === 'playing' && !stageCleared && countdownRemaining <= 0) {
-    courseTime += dt;
+    if (world && world.isHayMinigame) {
+      hayBaseTime += dt;
+      if (!world.hayState.finished) {
+        courseTime += dt;
+      }
+      evaluateHayMatchOutcome();
+    } else {
+      courseTime += dt;
+    }
     updateHud();
+  }
+  if (hayPenaltyPopupTimer > 0) {
+    hayPenaltyPopupTimer = Math.max(0, hayPenaltyPopupTimer - dt);
+    if (hayPenaltyPopupTimer === 0 && hayPenaltyPopupEl) {
+      hayPenaltyPopupEl.classList.add('hidden');
+    }
+  }
+  if (hayTimerFlashTimer > 0) {
+    hayTimerFlashTimer = Math.max(0, hayTimerFlashTimer - dt);
+    if (hayTimerFlashTimer === 0 && timerChipEl) {
+      timerChipEl.classList.remove('penalty-flash');
+    }
   }
   soundFX.setBgmUrgency(
     gameState === 'playing' && !stageCleared && (currentZone >= 3 || courseTime >= 45)
@@ -2134,6 +2773,175 @@ function animate() {
   if (speedRingCooldown > 0) speedRingCooldown = Math.max(0, speedRingCooldown - dt);
 
   const isRacing = gameState === 'playing' && !stageCleared && countdownRemaining <= 0;
+
+  // --- コース11専用：ビシバシ風 2.5D サイドビュー「スーパーうさぎ大ジャンプ」更新 ---
+  if (world.isLongJumpMinigame) {
+    world.updateLongJump(dt, elapsedTime, isRacing, {
+      onLanded: (meters) => {
+        updateHud();
+        updateLongJumpHud();
+        if (raceMode === 'multi' && mp.connected) {
+          mp.sendEvent({
+            t: 'jumpFinish',
+            meters,
+            angleDiff: world.ljState.angleDiff,
+            bestAngle: world.ljState.bestAngle
+          });
+        }
+        evaluateLongJumpOutcome();
+        if (!stageCleared && raceMode !== 'solo') {
+          showToast(`記録：${meters.toFixed(1)} m！ 相手の記録待ち…`);
+        }
+      }
+    });
+
+    if (raceMode === 'cpu' && isRacing) {
+      const cpuLj = cpuRival.updateLongJumpMinigame(dt, world.ljState);
+      if (cpuLj.finished && cpuLj.meters !== null) {
+        world.ljState.rivalDistanceMeters = cpuLj.meters;
+        world.ljState.rivalFinished = true;
+        world.updateRivalFlag(cpuLj.meters);
+        if (cpuLj.justFinished && !world.ljState.landed) {
+          showToast(`⚡ CPUの記録：${cpuLj.meters.toFixed(1)} m！`);
+        }
+        const isFirst =
+          world.ljState.landed ? world.ljState.distanceMeters >= cpuLj.meters : false;
+        rankEl.textContent = isFirst ? '1st' : '2nd';
+        rankChip.classList.toggle('second', !isFirst);
+        evaluateLongJumpOutcome();
+      }
+    } else if (raceMode === 'multi' && mp.connected && isRacing) {
+      const rivalM = world.ljState.rivalDistanceMeters;
+      const isFirst =
+        world.ljState.landed && rivalM !== null
+          ? world.ljState.distanceMeters >= rivalM
+          : rivalM === null;
+      rankEl.textContent = isFirst ? '1st' : '2nd';
+      rankChip.classList.toggle('second', !isFirst);
+      evaluateLongJumpOutcome();
+    }
+
+    updateLongJumpHud();
+
+    targetFov = BASE_FOV - 2;
+    const nextLjFov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-6 * dt));
+    if (Math.abs(nextLjFov - camera.fov) > 0.02) {
+      camera.fov = nextLjFov;
+      camera.updateProjectionMatrix();
+    }
+
+    if (gameState === 'intro-swoop') {
+      swoopTimer = Math.min(SWOOP_DURATION, swoopTimer + dt);
+      const rawT = swoopTimer / SWOOP_DURATION;
+      const eased = rawT * rawT * (3 - 2 * rawT);
+      currentCamPos.lerpVectors(swoopStartPos, swoopEndPos, eased);
+      currentCamLook.lerpVectors(swoopStartLook, swoopEndLook, eased);
+      camera.position.copy(currentCamPos);
+      camera.lookAt(currentCamLook);
+      if (swoopTimer >= SWOOP_DURATION) {
+        gameState = 'playing';
+        document.body.classList.remove('on-title');
+        updateHud();
+        updateLongJumpHud();
+      }
+    } else if (gameState === 'playing') {
+      world.getSideCamera(camera.aspect, targetCamPos, targetCamLook);
+      const camLerp = 1 - Math.exp(-7.5 * dt);
+      currentCamPos.lerp(targetCamPos, camLerp);
+      currentCamLook.lerp(targetCamLook, camLerp);
+      camera.position.copy(currentCamPos);
+      camera.lookAt(currentCamLook);
+    }
+
+    player.updateVisuals(dt, 0, false, false, false, 0, 0);
+    world.applyBunnySidePose(player, elapsedTime);
+    rival.root.visible = false;
+    particles.update(dt);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // --- コース10専用：クローズアップ「牧草モグモグ・まてよし！」更新（通常移動物理をスキップ） ---
+  if (world.isHayMinigame) {
+    world.updateHayGame(dt, elapsedTime, isRacing, {
+      onPhaseChange: () => {
+        updateHayHud();
+      }
+    });
+
+    if (raceMode === 'cpu' && isRacing) {
+      const cpuHay = cpuRival.updateHayMinigame(dt, hayBaseTime, world.hayState);
+      world.hayState.rivalRemainingPct = cpuHay.remainingPct;
+      const prevFinish = world.hayState.rivalFinishTime;
+      world.hayState.rivalPenaltySeconds = cpuHay.penaltySec;
+      world.hayState.rivalFinishTime = cpuHay.finishTime;
+      if (cpuHay.justPenalized) {
+        showToast('⚡ CPUが「まて！」でお手つき！（CPU +5秒）');
+      }
+      if (prevFinish === null && cpuHay.finishTime !== null && !world.hayState.finished) {
+        showToast(`⚡ CPUが完食（${formatTime(cpuHay.finishTime)}）！`);
+      }
+      const isFirst = world.hayState.remainingPct <= cpuHay.remainingPct;
+      rankEl.textContent = isFirst ? '1st' : '2nd';
+      rankChip.classList.toggle('second', !isFirst);
+      updateHayHud();
+      evaluateHayMatchOutcome();
+    } else if (raceMode === 'multi' && mp.connected && isRacing) {
+      hayNetSyncTimer += dt;
+      if (hayNetSyncTimer >= 0.1) {
+        hayNetSyncTimer = 0;
+        mp.sendEvent({
+          t: 'hayProgress',
+          rem: Number(world.hayState.remainingPct.toFixed(1)),
+          pen: world.hayState.penaltySeconds
+        });
+      }
+      const isFirst = world.hayState.remainingPct <= world.hayState.rivalRemainingPct;
+      rankEl.textContent = isFirst ? '1st' : '2nd';
+      rankChip.classList.toggle('second', !isFirst);
+      updateHayHud();
+      evaluateHayMatchOutcome();
+    } else {
+      updateHayHud();
+    }
+
+    targetFov = BASE_FOV - 4;
+    const nextHayFov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-6 * dt));
+    if (Math.abs(nextHayFov - camera.fov) > 0.02) {
+      camera.fov = nextHayFov;
+      camera.updateProjectionMatrix();
+    }
+
+    if (gameState === 'intro-swoop') {
+      swoopTimer = Math.min(SWOOP_DURATION, swoopTimer + dt);
+      const rawT = swoopTimer / SWOOP_DURATION;
+      const eased = rawT * rawT * (3 - 2 * rawT);
+      currentCamPos.lerpVectors(swoopStartPos, swoopEndPos, eased);
+      currentCamLook.lerpVectors(swoopStartLook, swoopEndLook, eased);
+      camera.position.copy(currentCamPos);
+      camera.lookAt(currentCamLook);
+      if (swoopTimer >= SWOOP_DURATION) {
+        gameState = 'playing';
+        document.body.classList.remove('on-title');
+        updateHud();
+        updateHayHud();
+      }
+    } else if (gameState === 'playing') {
+      world.getCloseUpCamera(camera.aspect, elapsedTime, targetCamPos, targetCamLook);
+      const camLerp = 1 - Math.exp(-10 * dt);
+      currentCamPos.lerp(targetCamPos, camLerp);
+      currentCamLook.lerp(targetCamLook, camLerp);
+      camera.position.copy(currentCamPos);
+      camera.lookAt(currentCamLook);
+    }
+
+    player.updateVisuals(dt, 0, false, false, false, 0, 0);
+    world.applyBunnyCloseUpPose(player, elapsedTime);
+    rival.root.visible = false;
+    particles.update(dt);
+    renderer.render(scene, camera);
+    return;
+  }
 
   // 1. ワールドギミック更新（回転花・スイーパー・蔓バネ・ドングリ振り子・スライム・ピックアップ）
   world.update(dt, elapsedTime, player.root.position, isRacing);

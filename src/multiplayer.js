@@ -16,6 +16,8 @@ export class MultiplayerManager {
     this.role = null; // 'host' | 'guest' | null
     this.roomCode = '';
     this.courseId = 'course1';
+    this.haySeed = 0;
+    this.jumpSeed = 0;
     this.allCourses = false;
     this.connected = false;
     this.lastSendAt = 0;
@@ -79,7 +81,14 @@ export class MultiplayerManager {
     this.disconnect(true);
     this.role = 'host';
     this.roomCode = code;
-    this.courseId = courseId || 'course1';
+    this.courseId =
+      courseId === 10 || courseId === '10' || courseId === 'course10'
+        ? 10
+        : courseId === 11 || courseId === '11' || courseId === 'course11'
+        ? 11
+        : courseId || 'course1';
+    this.haySeed = Math.floor(100000 + Math.random() * 900000);
+    this.jumpSeed = Math.floor(100000 + Math.random() * 900000);
     this.allCourses = Boolean(allCourses);
     this._emitStatus('connecting', '通信の準備中...');
 
@@ -172,9 +181,17 @@ export class MultiplayerManager {
       }
       // ホスト側から同期スタートカウントダウン＆コースIDを発行
       if (this.role === 'host') {
+        const wireCourseId =
+          this.courseId === 10 || this.courseId === '10' || this.courseId === 'course10'
+            ? 10
+            : this.courseId === 11 || this.courseId === '11' || this.courseId === 'course11'
+            ? 11
+            : this.courseId || 'course1';
         const startPayload = {
           t: 'start',
-          courseId: this.courseId || 'course1',
+          courseId: wireCourseId,
+          haySeed: this.haySeed || Math.floor(100000 + Math.random() * 900000),
+          jumpSeed: this.jumpSeed || Math.floor(100000 + Math.random() * 900000),
           allCourses: Boolean(this.allCourses),
           courseIndex: 0,
           startAt: Date.now() + 3200,

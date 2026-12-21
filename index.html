@@ -101,6 +101,18 @@
               <span class="course-card-name">コース9：バレーフォール</span>
               <span class="course-card-desc">巨大ボールをネット越しに打ち合って5点先取！</span>
             </button>
+            <button id="btn-select-course10" class="course-card course-card-10" type="button">
+              <span class="course-card-tag course-card-tag-new">NEW! COURSE 10</span>
+              <span class="course-card-icon" aria-hidden="true">🐰 🌿</span>
+              <span class="course-card-name">コース10：牧草モグモグ・まてよし！</span>
+              <span class="course-card-desc">飼い主の「よし！」で連打して長い牧草を完食しよう！「まて！」で食べると＋5秒ペナルティ！</span>
+            </button>
+            <button id="btn-select-course11" class="course-card course-card-11" type="button">
+              <span class="course-card-tag course-card-tag-new">NEW! COURSE 11</span>
+              <span class="course-card-icon" aria-hidden="true">👟 📐</span>
+              <span class="course-card-name">コース11：スーパーうさぎ大ジャンプ</span>
+              <span class="course-card-desc">左右の足ボタン交互連打で加速！踏切線とランダムベスト角度でビッグジャンプを決めろ！</span>
+            </button>
           </div>
           <button id="btn-course-back-title" class="course-back-btn" type="button">
             タイトルへ戻る
@@ -221,6 +233,210 @@
           <span id="volley-rival-score" class="volley-score-num">0</span>
           <span id="volley-rival-name" class="volley-score-name">CPU</span>
         </span>
+      </div>
+
+      <!-- コース10：牧草モグモグ・まてよし！専用HUD -->
+      <div id="hay-game-hud" class="hay-game-hud hidden" aria-live="polite">
+        <div class="hay-bottom-cluster">
+          <div id="hay-penalty-popup" class="hay-penalty-popup hidden" aria-live="assertive">
+            +5.0秒 ペナルティ！
+          </div>
+
+          <div id="hay-owner-banner" class="hay-owner-banner state-eat">
+            <svg
+              class="hay-banner-svg"
+              viewBox="-8 -6 236 88"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="hayEatGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#c8ff6b" />
+                  <stop offset="100%" stop-color="#58d634" />
+                </linearGradient>
+                <linearGradient id="hayWaitGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#ff7e70" />
+                  <stop offset="100%" stop-color="#ea243e" />
+                </linearGradient>
+              </defs>
+              <!-- 「よし！」：角がまるいウィンドウ -->
+              <g class="hay-shape-eat">
+                <rect
+                  x="10"
+                  y="8"
+                  width="200"
+                  height="60"
+                  rx="20"
+                  ry="20"
+                  fill="url(#hayEatGrad)"
+                  stroke="#221d2b"
+                  stroke-width="6.5"
+                  stroke-linejoin="round"
+                />
+                <rect
+                  x="28"
+                  y="15"
+                  width="164"
+                  height="10"
+                  rx="5"
+                  fill="#ffffff"
+                  fill-opacity="0.42"
+                />
+              </g>
+              <!-- 「まて！」：とげとげのウィンドウ -->
+              <g class="hay-shape-wait">
+                <polygon
+                  points="4,38 22,27 8,9 35,18 48,3 67,17 84,4 100,16 110,2 120,16 136,4 153,17 172,3 185,18 212,9 198,27 216,38 198,49 212,67 185,58 172,73 153,59 136,72 120,60 110,74 100,60 84,72 67,59 48,73 35,58 8,67 22,49"
+                  fill="url(#hayWaitGrad)"
+                  stroke="#221d2b"
+                  stroke-width="5.5"
+                  stroke-linejoin="miter"
+                  stroke-miterlimit="6"
+                />
+                <polygon
+                  points="4,38 22,27 8,9 35,18 48,3 67,17 84,4 100,16 110,2 120,16 136,4 153,17 172,3 185,18 212,9 198,27 216,38 198,49 212,67 185,58 172,73 153,59 136,72 120,60 110,74 100,60 84,72 67,59 48,73 35,58 8,67 22,49"
+                  fill="none"
+                  stroke="#ffe46b"
+                  stroke-width="2.5"
+                  stroke-opacity="0.65"
+                  transform="translate(110 38) scale(0.86 0.76) translate(-110 -38)"
+                />
+              </g>
+            </svg>
+            <span id="hay-owner-call" class="hay-owner-call">「よし！」</span>
+          </div>
+
+          <div class="hay-gauges-card">
+            <div class="hay-gauge-row">
+              <span class="hay-gauge-label">🌿 のこり牧草</span>
+              <div class="hay-bar-outer">
+                <div id="hay-remain-fill" class="hay-bar-fill" style="width: 100%"></div>
+                <div class="toon-bar-gloss"></div>
+              </div>
+              <span id="hay-remain-pct" class="hay-gauge-pct">100%</span>
+            </div>
+
+            <div id="hay-rival-row" class="hay-gauge-row hay-rival-row hidden">
+              <span id="hay-rival-label" class="hay-gauge-label">CPU のこり</span>
+              <div class="hay-bar-outer hay-bar-outer-rival">
+                <div id="hay-rival-fill" class="hay-bar-fill hay-bar-fill-rival" style="width: 100%"></div>
+              </div>
+              <span id="hay-rival-pct" class="hay-gauge-pct hay-rival-pct">100%</span>
+            </div>
+          </div>
+
+          <button id="hay-mash-btn" class="hay-mash-btn" type="button">
+            <span class="hay-mash-icon" aria-hidden="true">🌿</span>
+            <span class="hay-mash-main">🌿 もぐもぐ連打！</span>
+            <span class="hay-mash-keys">SPACE / Z / ENTER / クリック</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- コース11：スーパーうさぎ大ジャンプ専用HUD -->
+      <div id="lj-game-hud" class="lj-game-hud hidden" aria-live="polite">
+        <!-- 上部コンパクト：スピードメーター＆ベスト角度ターゲット＆ライバル記録 -->
+        <div class="lj-top-bar">
+          <div class="lj-speed-card">
+            <span class="lj-label">SPEED</span>
+            <div class="lj-speed-outer">
+              <div id="lj-speed-fill" class="lj-speed-fill" style="width: 0%"></div>
+              <div class="toon-bar-gloss"></div>
+            </div>
+            <span id="lj-speed-val" class="lj-speed-val">0.0</span>
+          </div>
+          <div class="lj-best-chip">
+            <span class="lj-best-tag">BEST</span>
+            <span id="lj-best-angle-label" class="lj-best-val">45°</span>
+          </div>
+          <div id="lj-rival-chip" class="lj-rival-chip hidden">
+            <span id="lj-rival-label" class="lj-rival-label">CPU: --.-m</span>
+          </div>
+        </div>
+
+        <!-- 判定・記録ポップアップ -->
+        <div id="lj-callout-banner" class="lj-callout-banner hidden" aria-live="assertive">
+          PERFECT! ×1.25
+        </div>
+
+        <!-- Phase 3：半円分度器・角度決定ゲージ（踏切ホールド中のみ表示） -->
+        <div id="lj-protractor-wrap" class="lj-protractor-wrap hidden">
+          <svg class="lj-protractor-svg" viewBox="0 0 210 190" aria-hidden="true">
+            <!-- 半円ベース（右下0°〜上90°） -->
+            <path
+              d="M 28 158 L 182 158 A 154 154 0 0 0 28 4 Z"
+              fill="rgba(255, 253, 244, 0.92)"
+              stroke="#18151f"
+              stroke-width="6"
+              stroke-linejoin="round"
+            />
+            <!-- 補助目盛り -->
+            <path
+              d="M 28 158 L 160 82"
+              stroke="rgba(24,21,31,0.18)"
+              stroke-width="2"
+              stroke-dasharray="5 5"
+            />
+            <path
+              d="M 28 158 L 136 50"
+              stroke="rgba(24,21,31,0.18)"
+              stroke-width="2"
+              stroke-dasharray="5 5"
+            />
+            <path
+              d="M 28 158 L 105 25"
+              stroke="rgba(24,21,31,0.18)"
+              stroke-width="2"
+              stroke-dasharray="5 5"
+            />
+            <!-- ランダムベスト角度の金色ゾーン（JSで動的にpath更新） -->
+            <path
+              id="lj-best-wedge"
+              d="M 28 158 L 146 60 A 154 154 0 0 0 126 39 Z"
+              fill="#ffd23f"
+              fill-opacity="0.92"
+              stroke="#18151f"
+              stroke-width="3.5"
+            />
+            <!-- 目盛り数字 -->
+            <text x="182" y="178" class="lj-deg-tick" text-anchor="end">0°</text>
+            <text x="20" y="18" class="lj-deg-tick" text-anchor="end">90°</text>
+            <!-- 回転する針 -->
+            <line
+              id="lj-needle-line"
+              x1="28"
+              y1="158"
+              x2="178"
+              y2="158"
+              stroke="#ff2f55"
+              stroke-width="8"
+              stroke-linecap="round"
+            />
+            <circle cx="28" cy="158" r="12" fill="#18151f" />
+            <circle cx="28" cy="158" r="6" fill="#ffd23f" />
+          </svg>
+          <div class="lj-protractor-readout">
+            <span id="lj-angle-best-badge" class="lj-angle-best-badge">BEST: 45°!</span>
+            <span id="lj-angle-now" class="lj-angle-now">0°</span>
+            <span class="lj-angle-hint">離してジャンプ！</span>
+          </div>
+        </div>
+
+        <!-- 下部3つの大型操作ボタン：左足・飛ぶ・右足 -->
+        <div class="lj-controls">
+          <button id="lj-btn-left" class="lj-ctrl-btn lj-btn-foot lj-btn-left" type="button">
+            <span class="lj-btn-main">🐾 左足 (LEFT)</span>
+            <span class="lj-btn-sub">← / A / Z</span>
+          </button>
+          <button id="lj-btn-jump" class="lj-ctrl-btn lj-btn-jump" type="button">
+            <span class="lj-btn-main">🚀 飛ぶ (JUMP)</span>
+            <span class="lj-btn-sub">SPACE / ↑ (長押し→離す)</span>
+          </button>
+          <button id="lj-btn-right" class="lj-ctrl-btn lj-btn-foot lj-btn-right" type="button">
+            <span class="lj-btn-main">🐾 右足 (RIGHT)</span>
+            <span class="lj-btn-sub">→ / D / X</span>
+          </button>
+        </div>
       </div>
 
       <!-- コース3：専用タワー射的ミニゲーム画面UI（1名に1画面） -->

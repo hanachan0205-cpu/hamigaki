@@ -109,6 +109,22 @@ export class CpuRivalController {
     this.finished = false;
     this.finishTime = 0;
 
+    // コース10（牧草モグモグ・まてよし！）用 CPU ライバル状態
+    this.hayRemainingPct = 100;
+    this.hayPenaltySec = 0;
+    this.hayFinishTime = null;
+    this.hayNextTapTimer = 0.28;
+    this.hayFreezeTimer = 0;
+    this.hayLastPhase = 'eat';
+    this.hayCheckedWaitMistake = false;
+
+    // コース11（スーパーうさぎ大ジャンプ）用 CPU ライバル状態
+    this.ljTargetMeters = 58.0;
+    this.ljTimer = 0;
+    this.ljJumpDelay = 5.4;
+    this.ljCurrentMeters = null;
+    this.ljFinished = false;
+
     this._rotDeltaQuat = new THREE.Quaternion();
   }
 
@@ -153,6 +169,20 @@ export class CpuRivalController {
     this.tumbleZ = 0;
     this.finished = false;
     this.finishTime = 0;
+
+    this.hayRemainingPct = 100;
+    this.hayPenaltySec = 0;
+    this.hayFinishTime = null;
+    this.hayNextTapTimer = 0.28;
+    this.hayFreezeTimer = 0;
+    this.hayLastPhase = 'eat';
+    this.hayCheckedWaitMistake = false;
+
+    this.ljTargetMeters = Math.round((45 + Math.random() * 30) * 10) / 10;
+    this.ljTimer = 0;
+    this.ljJumpDelay = 5.0 + Math.random() * 2.2;
+    this.ljCurrentMeters = null;
+    this.ljFinished = false;
 
     this.rabbit.root.position.copy(this.respawnPos);
     this.rabbit.root.quaternion.setFromAxisAngle(UP_AXIS, Math.PI);
@@ -869,5 +899,105 @@ export class CpuRivalController {
     }
 
     return null;
+  }
+
+  /**
+   * コース10専用：CPUライバルの牧草モグモグ＆時々「まて！」お手つき(+5s)シミュレーション
+   */
+  updateHayMinigame(dt, baseElapsedTime, hayState) {
+    if (!hayState) {
+      return {
+        remainingPct: this.hayRemainingPct,
+        penaltySec: this.hayPenaltySec,
+        finishTime: this.hayFinishTime,
+        justPenalized: false
+      };
+    }
+
+    if (this.hayFinishTime !== null) {
+      return {
+        remainingPct: 0,
+        penaltySec: this.hayPenaltySec,
+        finishTime: this.hayFinishTime,
+        justPenalized: false
+      };
+    }
+
+    let justPenalized = false;
+
+    if (hayState.phase !== this.hayLastPhase) {
+      this.hayLastPhase = hayState.phase;
+      if (hayState.phase === 'eat') {
+        this.hayNextTapTimer = 0.22 + Math.random() * 0.18;
+      } else {
+        this.hayCheckedWaitMistake = false;
+      }
+    }
+
+    if (this.hayFreezeTimer > 0) {
+      this.hayFreezeTimer = Math.max(0, this.hayFreezeTimer - dt);
+    } else if (hayState.phase === 'eat') {
+      this.hayNextTapTimer -= dt;
+      if (this.hayNextTapTimer <= 0) {
+        const bite = 2.65 + Math.random() * 0.65;
+        this.hayRemainingPct = Math.max(0, this.hayRemainingPct - bite);
+        this.hayNextTapTimer = 0.14 + Math.random() * 0.06;
+        if (this.hayRemainingPct <= 0.001) {
+          this.hayRemainingPct = 0;
+          this.finished = true;
+          this.hayFinishTime = baseElapsedTime + this.hayPenaltySec;
+          this.finishTime = this.hayFinishTime;
+        }
+      }
+    } else if (
+      hayState.phase === 'wait' &&
+      !this.hayCheckedWaitMistake &&
+      hayState.phaseElapsed >= 0.28
+    ) {
+      this.hayCheckedWaitMistake = true;
+      // 約28%の確率でCPUも「まて！」でうっかり食べてしまい＋5秒ペナルティ！
+      if (Math.random() < 0.28) {
+        this.hayPenaltySec += 5.0;
+        this.hayFreezeTimer = 0.85;
+        justPenalized = true;
+      }
+    }
+
+    return {
+      remainingPct: this.hayRemainingPct,
+      penaltySec: this.hayPenaltySec,
+      finishTime: this.hayFinishTime,
+      justPenalized
+    };
+  }
+
+  /**
+   * コース11専用：CPUライバルの大ジャンプ記録シミュレーション（45m〜75m付近）
+   */
+  updateLongJumpMinigame(dt, ljState) {
+    if (this.ljFinished) {
+      return {
+        finished: true,
+        meters: this.ljCurrentMeters,
+        justFinished: false
+      };
+    }
+
+    this.ljTimer += dt;
+    let justFinished = false;
+    const triggerAt =
+      ljState && ljState.landed ? Math.min(this.ljJumpDelay, this.ljTimer + 0.55) : this.ljJumpDelay;
+    if (this.ljTimer >= triggerAt) {
+      this.ljFinished = true;
+      this.ljCurrentMeters = this.ljTargetMeters;
+      this.finished = true;
+      justFinished = true;
+    }
+
+    return {
+      finished: this.ljFinished,
+      meters: this.ljCurrentMeters,
+      justFinished
+    };
   }
 }

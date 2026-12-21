@@ -1561,6 +1561,16 @@ body.on-title #touch-controls {
   box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px #ffffff;
 }
 
+.course-card-10 {
+  background: linear-gradient(180deg, #b6f768 0%, #58cc44 54%, #ffd966 100%);
+  box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px #fffdf0;
+}
+
+.course-card-11 {
+  background: linear-gradient(180deg, #ffe066 0%, #ff8f42 54%, #4bc9ff 100%);
+  box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px #fffdf0;
+}
+
 /* コース9：バレーフォール専用スコアボードHUD */
 .volley-score-hud {
   position: fixed;
@@ -2073,5 +2083,642 @@ body.in-can-minigame #checkpoint-toast {
   .can-hud-count,
   .can-booth-tag {
     font-size: 13px;
+  }
+}
+
+/* =========================================================================
+   コース10：牧草モグモグ・まてよし！専用クローズアップUI
+   ========================================================================= */
+body.in-hay-minigame #touch-controls,
+body.in-hay-minigame #bottom-right-hud {
+  display: none !important;
+}
+
+.hud-timer-chip.penalty-flash {
+  background: #ff5c70;
+  animation: hayPenaltyShake 0.36s ease;
+}
+
+.hay-game-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 27;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 56px 16px 16px;
+}
+
+.hay-game-hud.hidden {
+  display: none;
+}
+
+/* 残り牧草ゲージのすぐ上・連打ボタンの約半分サイズ：「よし！」は角丸ウィンドウ、「まて！」はとげとげウィンドウ */
+.hay-owner-banner {
+  position: relative;
+  width: min(192px, 48vw);
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  filter: drop-shadow(0 4px 0 var(--ink));
+  transition: transform 0.1s cubic-bezier(0.2, 1.4, 0.35, 1);
+}
+
+.hay-banner-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hay-owner-banner.state-eat .hay-shape-wait {
+  display: none;
+}
+
+.hay-owner-banner.state-wait .hay-shape-eat {
+  display: none;
+}
+
+.hay-owner-banner.state-eat {
+  transform: scale(1);
+}
+
+.hay-owner-banner.state-wait {
+  transform: scale(1.04);
+  animation: hayWaitPulse 0.44s ease-in-out infinite alternate;
+}
+
+@keyframes hayWaitPulse {
+  from {
+    transform: scale(1.01);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+
+.hay-owner-call {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-jp);
+  font-size: clamp(20px, 4.2vw, 25px);
+  font-weight: 900;
+  line-height: 1.1;
+  color: #ffffff;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2.5px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.hay-gauges-card {
+  width: min(370px, 88vw);
+  padding: 6px 13px;
+  background: rgba(255, 253, 245, 0.94);
+  border: 3.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hay-gauge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hay-gauge-row.hidden {
+  display: none;
+}
+
+.hay-gauge-label {
+  font-family: var(--font-jp);
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+  min-width: 78px;
+}
+
+.hay-bar-outer {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  background: #332c3d;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.hay-bar-outer-rival {
+  height: 11px;
+}
+
+.hay-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ffd644 0%, #86eb44 50%, #3dc435 100%);
+  border-radius: 999px;
+  transition: width 0.08s ease-out;
+}
+
+.hay-bar-fill-rival {
+  background: linear-gradient(90deg, #ffb3d6 0%, #ff5ea3 100%);
+}
+
+.hay-gauge-pct {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  -webkit-text-stroke: 3.5px var(--ink);
+  paint-order: stroke fill;
+  min-width: 46px;
+  text-align: right;
+}
+
+.hay-rival-pct {
+  font-size: 13.5px;
+  -webkit-text-stroke: 3px var(--ink);
+}
+
+.hay-penalty-popup {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 4;
+  white-space: nowrap;
+  padding: 6px 18px;
+  font-family: var(--font-jp);
+  font-size: clamp(18px, 4.2vw, 26px);
+  font-weight: 900;
+  color: #ffffff;
+  background: linear-gradient(180deg, #ff4f64 0%, #cc1830 100%);
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 5px 0 var(--ink);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  animation: hayPenaltyPop 0.55s cubic-bezier(0.2, 1.4, 0.36, 1) forwards;
+}
+
+.hay-penalty-popup.hidden {
+  display: none;
+}
+
+@keyframes hayPenaltyPop {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.55) rotate(-4deg);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.1) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes hayPenaltyShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+.hay-bottom-cluster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+}
+
+.hay-mash-btn {
+  pointer-events: auto;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  width: min(370px, 88vw);
+  padding: 14px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: linear-gradient(180deg, #b8ff5c 0%, #56cf34 65%, #3ca822 100%);
+  border: 4.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 8px 0 var(--ink), 0 14px 24px rgba(24, 21, 31, 0.32);
+  cursor: pointer;
+  transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.1s ease;
+}
+
+.hay-mash-btn:hover {
+  filter: brightness(1.04);
+}
+
+.hay-mash-btn:active,
+.hay-mash-btn.pressed {
+  transform: translateY(5px) scale(0.97);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.hay-mash-icon {
+  display: none;
+}
+
+.hay-mash-main {
+  font-family: var(--font-jp);
+  font-size: clamp(21px, 4.6vw, 27px);
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--ink);
+}
+
+.hay-mash-keys {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  background: rgba(255, 253, 245, 0.88);
+  padding: 2px 11px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+}
+
+@media (max-width: 720px) {
+  .hay-game-hud {
+    padding: 52px 10px 14px;
+  }
+  .hay-owner-banner {
+    height: 50px;
+  }
+  .hay-mash-keys {
+    display: none;
+  }
+  .hay-mash-btn {
+    padding: 15px 22px;
+  }
+}
+
+/* =========================================================================
+   コース11：スーパーうさぎ大ジャンプ（2.5D サイドビュー幅跳び）専用HUD
+   ========================================================================= */
+body.in-lj-minigame #touch-controls,
+body.in-lj-minigame #bottom-right-hud {
+  display: none !important;
+}
+
+.lj-game-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 27;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 58px 14px 16px;
+}
+
+.lj-game-hud.hidden {
+  display: none;
+}
+
+.lj-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 96vw;
+}
+
+.lj-speed-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: rgba(255, 253, 245, 0.94);
+  border: 3.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.lj-label {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.lj-speed-outer {
+  position: relative;
+  width: clamp(110px, 24vw, 190px);
+  height: 15px;
+  background: #2f2a3a;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.lj-speed-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #52f26d 0%, #ffe042 58%, #ff4f62 100%);
+  border-radius: 999px;
+  transition: width 0.06s linear;
+}
+
+.lj-speed-val {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  -webkit-text-stroke: 3.5px var(--ink);
+  paint-order: stroke fill;
+  min-width: 34px;
+  text-align: right;
+}
+
+.lj-best-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  background: linear-gradient(180deg, #ffe76e 0%, #ffad2b 100%);
+  border: 3.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.lj-best-tag {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.lj-best-val {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 3.5px var(--ink);
+  paint-order: stroke fill;
+}
+
+.lj-rival-chip {
+  padding: 6px 14px;
+  background: linear-gradient(180deg, #ff9ecc 0%, #ff5ea3 100%);
+  border: 3.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--ink);
+  font-family: var(--font-jp);
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 3px var(--ink);
+  paint-order: stroke fill;
+}
+
+.lj-rival-chip.hidden {
+  display: none;
+}
+
+.lj-callout-banner {
+  position: fixed;
+  top: 23%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 26px;
+  font-family: var(--font-jp);
+  font-size: clamp(22px, 5vw, 34px);
+  font-weight: 900;
+  color: #ffffff;
+  background: linear-gradient(180deg, #52e5ff 0%, #2689ff 100%);
+  border: 4.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 6px 0 var(--ink);
+  -webkit-text-stroke: 5.5px var(--ink);
+  paint-order: stroke fill;
+  white-space: nowrap;
+  z-index: 29;
+  animation: ljCalloutPop 0.25s cubic-bezier(0.2, 1.45, 0.35, 1) forwards;
+}
+
+.lj-callout-banner.hidden {
+  display: none;
+}
+
+.lj-callout-banner.kind-perfect,
+.lj-callout-banner.kind-best,
+.lj-callout-banner.kind-record {
+  background: linear-gradient(180deg, #fff166 0%, #ff9922 100%);
+}
+
+.lj-callout-banner.kind-foul {
+  background: linear-gradient(180deg, #ff6b78 0%, #d91c34 100%);
+}
+
+.lj-callout-banner.kind-stumble {
+  background: linear-gradient(180deg, #c29dff 0%, #7d4eff 100%);
+}
+
+@keyframes ljCalloutPop {
+  0% {
+    transform: translateX(-50%) scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 1;
+  }
+}
+
+/* 半円分度器・角度決定ゲージ */
+.lj-protractor-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: 130px;
+  transform: translateX(-18%);
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 28;
+  filter: drop-shadow(0 6px 0 var(--ink));
+}
+
+.lj-protractor-wrap.hidden {
+  display: none;
+}
+
+.lj-protractor-svg {
+  width: clamp(165px, 34vw, 225px);
+  height: auto;
+  overflow: visible;
+}
+
+.lj-deg-tick {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  fill: var(--ink);
+}
+
+.lj-protractor-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 13px;
+  background: rgba(255, 253, 245, 0.96);
+  border: 3.5px solid var(--ink);
+  border-radius: 16px;
+  margin-bottom: 14px;
+}
+
+.lj-angle-best-badge {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+  background: #ffd23f;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 1px 10px;
+  white-space: nowrap;
+}
+
+.lj-angle-now {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 6vw, 38px);
+  font-weight: 900;
+  line-height: 1;
+  color: #ff2f55;
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+  font-variant-numeric: tabular-nums;
+}
+
+.lj-angle-hint {
+  font-family: var(--font-jp);
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* 下部3ボタン（左足・飛ぶ・右足） */
+.lj-controls {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  gap: 10px;
+  width: min(640px, 95vw);
+  pointer-events: auto;
+}
+
+.lj-ctrl-btn {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  padding: 13px 10px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  box-shadow: 0 7px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.08s ease;
+}
+
+.lj-btn-left {
+  background: linear-gradient(180deg, #74e0ff 0%, #269eff 100%);
+}
+
+.lj-btn-right {
+  background: linear-gradient(180deg, #ff9cd4 0%, #ff4f9a 100%);
+}
+
+.lj-btn-jump {
+  background: linear-gradient(180deg, #ffe75c 0%, #ff8c1a 100%);
+}
+
+.lj-ctrl-btn:active,
+.lj-ctrl-btn.pressed {
+  transform: translateY(5px) scale(0.97);
+  box-shadow: 0 2px 0 var(--ink);
+  filter: brightness(1.06);
+}
+
+.lj-ctrl-btn.next-step {
+  box-shadow: 0 7px 0 var(--ink), 0 0 0 4px #ffe84d;
+}
+
+.lj-btn-main {
+  font-family: var(--font-jp);
+  font-size: clamp(14px, 3.6vw, 20px);
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 4.5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.lj-btn-sub {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+  background: rgba(255, 253, 245, 0.88);
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .lj-game-hud {
+    padding: 52px 8px 14px;
+  }
+  .lj-controls {
+    gap: 7px;
+  }
+  .lj-ctrl-btn {
+    padding: 16px 6px;
+    border-radius: 18px;
+  }
+  .lj-btn-sub {
+    display: none;
+  }
+  .lj-protractor-wrap {
+    bottom: 108px;
+    left: 50%;
+    transform: translateX(-50%);
   }
 }
